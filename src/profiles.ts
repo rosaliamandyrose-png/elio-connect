@@ -129,7 +129,7 @@ export function parseShareLink(rawInput: string): Profile {
 }
 
 export function buildSingBoxConfig(profile: Profile, mode: 'direct' | 'system-proxy' | 'tun' = 'direct'): string {
-  const proxy = profile.isDirect ? { type: "direct", tag: "proxy" } : { ...profile.outbound, tag: "proxy" };
+  const proxy = mode === "direct" || profile.isDirect ? { type: "direct", tag: "proxy" } : { ...profile.outbound, tag: "proxy" };
   const config = {
     log: { level: "info" },
     inbounds: [
