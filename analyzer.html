@@ -15,6 +15,12 @@
   <div class="shell">
     <main class="main">
       <header class="topbar"><div class="analyzer-tabs"><button class="analyzer-tab active" id="navAnalyzer" type="button">Overview</button><button class="analyzer-tab" id="navHistory" type="button">Scan history</button><button class="analyzer-tab" id="navRisk" type="button">Risk intelligence</button></div><div class="top-right"><span class="secure">● CORE READY</span><button class="btn ghost" id="themeToggle" type="button" aria-label="Toggle theme">◐</button></div></header>
+      <section class="metrics" id="metrics">
+        <article class="metric"><span>CONFIGURATIONS</span><strong id="configCount">—</strong><small>Imported lines</small></article>
+        <article class="metric metric-action" data-metric="endpoints" role="button" tabindex="0"><span>UNIQUE ENDPOINTS</span><strong id="endpointCount">—</strong><small>Host + port pairs</small></article>
+        <article class="metric metric-action" data-metric="ips" role="button" tabindex="0"><span>UNIQUE IPs</span><strong id="ipCount">—</strong><small>After DNS resolution</small></article>
+        <article class="metric metric-action" data-metric="geo" role="button" tabindex="0"><span>GEO LOOKUPS</span><strong id="geoCount">—</strong><small>Successful results</small></article>
+      </section>
       <section class="panel import-panel">
         <div class="section-head"><div><div class="eyebrow">01 / INPUT</div><h3>Import configuration files</h3><p>Parsing and exports stay in your browser. DNS, GeoIP and optional Scamalytics IP-risk checks send only the relevant hostname or resolved IP to those providers; proxy credentials and full URIs are never uploaded.</p></div><span class="step">01</span></div>
         <label class="dropzone" id="dropzone" for="fileInput"><input id="fileInput" type="file" accept=".txt,.conf,.json,.yaml,.yml" multiple /><div class="upload-icon">↑</div><strong>Drop files here or <u>browse files</u></strong><span>TXT, CONF, JSON, YAML · Multiple files supported</span></label>
