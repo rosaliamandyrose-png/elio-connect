@@ -171,6 +171,8 @@ fn get_core_status(state: State<'_, Arc<CoreState>>) -> Result<CoreStatus, Strin
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(Arc::new(CoreState::default()))
         .invoke_handler(tauri::generate_handler![start_core, stop_core, get_core_status, load_profiles, save_profiles])
         .build(tauri::generate_context!())
