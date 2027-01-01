@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Activity, Circle, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft, RefreshCw, DownloadCloud, ScrollText, Radar, Copy, Trash } from 'lucide-react';
+import { Activity, Circle, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft, RefreshCw, DownloadCloud, ScrollText, Radar, Copy, Trash, ScanSearch, CheckCircle2, Zap } from 'lucide-react';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { buildSingBoxConfig, directProfile, parseShareLink, type Profile } from './profiles';
+import Analyzer from './Analyzer';
 
 type CoreStatus = { status: 'disconnected' | 'connecting' | 'connected' | 'error'; pid: number | null; last_error: string | null; health: string; health_reason: string | null; next_action: string | null };
 export default function App() {
  const [core,setCore]=useState<CoreStatus>({status:'disconnected',pid:null,last_error:null,health:'unknown',health_reason:null,next_action:null});
  const [profiles,setProfiles]=useState<Profile[]>([directProfile()]); const [selectedId,setSelectedId]=useState('direct-test');
- const [page,setPage]=useState<'dashboard'|'profiles'|'logs'>('dashboard'); const [logs,setLogs]=useState('');
+ const [page,setPage]=useState<'dashboard'|'profiles'|'logs'|'analyzer'>('dashboard'); const [logs,setLogs]=useState('');
  const [link,setLink]=useState(''); const [busy,setBusy]=useState(false); const [message,setMessage]=useState('Ready. Select a profile and connect.');
  const [availableUpdate,setAvailableUpdate]=useState<Update|null>(null); const [updateStatus,setUpdateStatus]=useState('');
  const [checkingUpdate,setCheckingUpdate]=useState(false); const [installingUpdate,setInstallingUpdate]=useState(false);
@@ -44,6 +45,7 @@ export default function App() {
    <div className="nav-label">WORKSPACE</div>
    <button className={page==='dashboard'?'nav active':'nav'} onClick={()=>setPage('dashboard')}><Activity size={17}/>Dashboard</button>
    <button className={page==='profiles'?'nav active':'nav'} onClick={()=>setPage('profiles')}><Server size={17}/>Profiles / Servers</button>
+   <button className={page==='analyzer'?'nav active':'nav'} onClick={()=>setPage('analyzer')}><ScanSearch size={17}/>Proxy Analyzer</button>
    <button className={page==='logs'?'nav active':'nav'} onClick={()=>{setPage('logs');void refreshLogs()}}><ScrollText size={17}/>Logs {errorCount>0&&<em className="error-count">{errorCount>99?'99+':errorCount}</em>}</button>
    <div className="sidebar-bottom">
     <div className="nav-label">APPLICATION</div>
@@ -54,8 +56,8 @@ export default function App() {
    </div>
   </aside>
   <section className="workspace">
-   <header className="topbar"><div><span className="eyebrow">ELIONTODE SYSTEMS / DESKTOP</span><h1>{page==='dashboard'?'Connection cockpit':page==='profiles'?'Profiles & servers':'Diagnostics logs'}</h1></div><div className="top-status"><span className={connected?'online-dot':'idle-dot'}/>{connected?'CORE ACTIVE':'CORE OFFLINE'}</div></header>
-   {page==='dashboard'?<>
+   <header className="topbar"><div><span className="eyebrow">ELIONTODE SYSTEMS / DESKTOP</span><h1>{page==='dashboard'?'Connection cockpit':page==='profiles'?'Profiles & servers':page==='analyzer'?'Proxy Analyzer':'Diagnostics logs'}</h1></div><div className="top-status"><span className={connected?'online-dot':'idle-dot'}/>{connected?'CORE ACTIVE':'CORE OFFLINE'}</div></header>
+   {page==='analyzer'?<Analyzer onImport={async(items)=>{const unique=items.filter(p=>!profiles.some(x=>!x.isDirect&&x.server===p.server&&x.port===p.port&&x.protocol===p.protocol));if(!unique.length){setMessage('All selected servers are already in Profiles.');setPage('profiles');return;}await persist([...profiles.filter(p=>p.isDirect),...profiles.filter(p=>!p.isDirect),...unique]);setSelectedId(unique[0].id);setMessage(unique.length+' analyzed server(s) added to Profiles. '+unique[0].name+' is selected and ready to connect.');setPage('dashboard');}}/>:page==='dashboard'?<>
     <div className="hero glass">
      <div className="hero-copy"><span className="eyebrow">SING-BOX ENGINE</span><h2>{connected?'Your proxy engine is running':core.status==='connecting'?'Starting your engine':'Ready when you are.'}</h2><p>Selected route <b>{selected.name}</b><span className="muted"> · {selected.protocol} · </span><code>{selected.server}:{selected.port||'—'}</code></p>
       <div className="route-modes" role="group" aria-label="Connection mode"><button className={mode==='direct'?'mode-choice active':'mode-choice'} disabled={connected||busy} onClick={()=>setMode('direct')}>Direct / Bypassed</button><button className={mode==='system-proxy'?'mode-choice active':'mode-choice'} disabled={connected||busy} onClick={()=>setMode('system-proxy')}>System Proxy</button><button className={mode==='tun'?'mode-choice active':'mode-choice'} disabled={connected||busy} onClick={()=>setMode('tun')}>TUN</button></div>
