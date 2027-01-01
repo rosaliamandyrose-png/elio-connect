@@ -33,6 +33,24 @@ jobs:
           Copy-Item $exe.FullName "src-tauri/binaries/sing-box-x86_64-pc-windows-msvc.exe" -Force
           & "src-tauri/binaries/sing-box-x86_64-pc-windows-msvc.exe" version
           if ($LASTEXITCODE -ne 0) { throw "Downloaded sing-box executable failed its version check." }
+      - name: Generate Windows application icon
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          New-Item -ItemType Directory -Force -Path "src-tauri/icons" | Out-Null
+          $bitmap = New-Object System.Drawing.Bitmap 256, 256
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.Clear([System.Drawing.Color]::FromArgb(7, 19, 33))
+          $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(82, 176, 245))
+          $graphics.FillEllipse($brush, 24, 24, 208, 208)
+          $graphics.Dispose()
+          $iconHandle = $bitmap.GetHicon()
+          $icon = [System.Drawing.Icon]::FromHandle($iconHandle)
+          $stream = [System.IO.File]::Create("src-tauri/icons/icon.ico")
+          $icon.Save($stream)
+          $stream.Dispose()
+          $icon.Dispose()
+          $bitmap.Dispose()
       - run: npm install
       - run: npm run tauri -- build
       - uses: actions/upload-artifact@v4
