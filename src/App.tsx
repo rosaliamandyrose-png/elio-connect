@@ -30,7 +30,7 @@ export default function App() {
     setBusy(true);
     setMessage('');
     try {
-      const result = core.status === 'connected'
+      const result = core.pid !== null
         ? await invoke<string>('stop_core')
         : await invoke<string>('start_core', { configJson: TEST_CONFIG });
       setMessage(result);
@@ -51,7 +51,7 @@ export default function App() {
       <article>
         <div><small>ENGINE STATUS</small><h2>{connected ? 'sing-box is running' : core.status === 'connecting' ? 'Starting sing-box…' : core.status === 'error' ? 'Engine error' : 'Engine is stopped'}</h2>
           <p>A local mixed proxy listener is configured on 127.0.0.1:2080 with a direct outbound.</p>
-          <button onClick={toggle} disabled={busy || core.status === 'connecting' || core.status === 'error' && core.pid !== null}><Power size={17}/> {busy ? 'Please wait…' : connected ? 'Disconnect' : 'Connect'}</button>
+          <button onClick={toggle} disabled={busy || core.status === 'connecting'}><Power size={17}/> {busy ? 'Please wait…' : core.pid !== null ? 'Disconnect' : 'Connect'}</button>
         </div><div className="orb"><Wifi size={48}/></div>
       </article>
       <div className="cards">
