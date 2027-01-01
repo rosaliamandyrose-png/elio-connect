@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { Activity, Circle, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft, RefreshCw, DownloadCloud } from 'lucide-react';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { buildSingBoxConfig, directProfile, parseShareLink, type Profile } from './profiles';
 
-type CoreStatus = { status: 'disconnected' | 'connecting' | 'connected' | 'error'; pid: number | null; last_error: string | null };
+type CoreStatus = { status: 'disconnected' | 'connecting' | 'connected' | 'error'; pid: number | null; last_error: string | null; health: string; health_reason: string | null; next_action: string | null };
 
 export default function App() {
-  const [core, setCore] = useState<CoreStatus>({ status: 'disconnected', pid: null, last_error: null });
+  const [core, setCore] = useState<CoreStatus>({ status: 'disconnected', pid: null, last_error: null, health: 'unknown', health_reason: null, next_action: null });
   const [profiles, setProfiles] = useState<Profile[]>([directProfile()]);
   const [selectedId, setSelectedId] = useState('direct-test');
-  const [page, setPage] = useState<'dashboard' | 'profiles'>('dashboard');
+  const [page, setPage] = useState<'dashboard' | 'profiles' | 'logs'>('dashboard');
+  const [logs, setLogs] = useState('');
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('Ready. Select a profile and connect.');
@@ -26,6 +28,8 @@ export default function App() {
     try { await invoke('save_profiles', { profilesJson: JSON.stringify(next.filter(p => !p.isDirect)) }); }
     catch (e) { setMessage('Could not save profiles: ' + String(e)); }
   }, []);
+
+  const refreshLogs = useCallback(async () => { try { setLogs(await invoke<string>('get_logs')); } catch (e) { setMessage('Could not read logs: ' + String(e)); } }, []);
 
   const refresh = useCallback(async () => {
     try { setCore(await invoke<CoreStatus>('get_core_status')); }
@@ -43,8 +47,11 @@ export default function App() {
       await refresh();
     })();
     const timer = window.setInterval(() => { void refresh(); }, 1500);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+    const unlistenPromise = listen<string>('singbox-log', event => { setLogs(current => (current + '\n' + event.payload).trim().split('\n').slice(-200).join('\n')); });
+    void listen('singbox-health-updated', () => { void refresh(); });
+    void refreshLogs();
+    return () => { window.clearInterval(timer); void unlistenPromise.then(fn => fn()); };
+  }, [refresh, refreshLogs]);
 
   const importLink = async () => {
     try {
@@ -116,7 +123,7 @@ export default function App() {
     }
   };
 
-  const connected = core.status === 'connected';
+  const connected = core.pid !== null && core.status !== 'error';
   const statusLabel = core.status[0].toUpperCase() + core.status.slice(1);
 
   return <main>
@@ -129,6 +136,7 @@ export default function App() {
         {availableUpdate && <button className="install-update" onClick={downloadAndRestart} disabled={installingUpdate}><DownloadCloud size={16}/> {installingUpdate ? 'Downloading...' : 'Download & Restart · v' + availableUpdate.version}</button>}
         {updateStatus && <small>{updateStatus}</small>}
       </div>
+      <button className={page === 'logs' ? 'active' : ''} onClick={() => { setPage('logs'); void refreshLogs(); }}><Activity size={16}/> Logs</button>
       <p>Eliontode Systems</p>
     </aside>
     <section>
@@ -144,9 +152,10 @@ export default function App() {
         <div className="cards">
           <div><Activity/><span>Process</span><strong>{statusLabel}</strong></div>
           <div><Circle/><span>Process ID</span><strong>{core.pid ?? '—'}</strong></div>
-          <div><ShieldCheck/><span>Active profile</span><strong>{connected ? selected.name : 'Not connected'}</strong></div>
+          <div><ShieldCheck/><span>Upstream health</span><strong className={'health-' + core.health}>{core.health === 'healthy' ? 'Healthy' : core.health === 'degraded' ? 'Degraded' : core.health === 'unreachable' ? 'Unreachable' : core.health === 'checking' ? 'Checking…' : 'Unknown'}</strong></div>
         </div>
         <p className="note">{message || core.last_error || 'Status is polled automatically.'}</p>
+        {core.health_reason && <p className="note">{core.health_reason}{core.next_action ? ' · Next action: ' + core.next_action : ''} · PID: {core.pid ?? '—'}</p>}
         <p className="note">Local mixed proxy listener: 127.0.0.1:2080. Configure your applications to use this local proxy. TUN mode is not included in this milestone.</p>
       </> : <>
         <header><small>ELIONTODE SYSTEMS</small><h1>Profiles / Servers</h1><p>Import and manage proxy share links on this device.</p></header>
@@ -167,6 +176,11 @@ export default function App() {
           </div>)}
         </div>
         <p className="note">{message}</p>
+        <button className="secondary" onClick={() => setPage('dashboard')}><ArrowLeft size={16}/> Back to dashboard</button>
+      </> : <>
+        <header><small>ELIONTODE SYSTEMS</small><h1>sing-box Logs</h1><p>Latest 200 stdout and stderr lines. Logs are stored locally and rotated automatically.</p></header>
+        <div className="log-actions"><button onClick={() => void navigator.clipboard.writeText(logs)}>Copy logs</button><button className="secondary" onClick={async () => { await invoke('clear_logs'); setLogs(''); }}>Clear logs</button><button className="secondary" onClick={() => void refreshLogs()}>Refresh</button></div>
+        <pre className="log-view">{logs || 'No sing-box output captured yet.'}</pre>
         <button className="secondary" onClick={() => setPage('dashboard')}><ArrowLeft size={16}/> Back to dashboard</button>
       </>}
     </section>
