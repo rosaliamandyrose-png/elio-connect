@@ -23,7 +23,7 @@
   "plugins": {
     "updater": {
       "endpoints": ["https://github.com/rosaliamandyrose-png/elio-connect/releases/latest/download/latest.json"],
-      "pubkey": "untrusted comment: minisign public key: A75DC321DE4D82E2\nRWTigk3eIcNdp6eEZ8JD/XYa6Tq/vX0Wx0XnjjSDIKvm0/7QfVe9nXhX"
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE3NURDMzIxREU0RDgyRTIKUldUaWdrM2VJY05kcDZlRVo4SkQvWFlhNlRxL3ZYMFd4MFhuampTRElLdm0wLzdRZlZlOW5YaFgK"
     }
   }
 }
