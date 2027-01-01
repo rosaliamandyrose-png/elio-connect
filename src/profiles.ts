@@ -22,6 +22,7 @@ const makeId = () => crypto.randomUUID();
 const displayName = (url: URL, fallback: string) => {
   const hash = decodeURIComponent(url.hash.slice(1)).trim();
   return hash || fallback || url.hostname;
+};
 
 export function directProfile(): Profile {
   return { id: "direct-test", name: "Direct test", protocol: "DIRECT", server: "Local", port: 0, isDirect: true,
