@@ -129,7 +129,7 @@ fn probe_proxy()->Result<(),String>{
     });
     Ok(format!("sing-box started (PID {pid}); checking upstream proxy health."))
 }
-#[tauri::command] fn stop_core(state:State<'_,Arc<CoreState>>)->Result<String,String>{
+#[tauri::command] fn reprobe_core(app:tauri::AppHandle,state:State<'_,Arc<CoreState>>)->Result<String,String>{    let pid={let mut i=state.0.lock().map_err(|e|e.to_string())?;if i.pid.is_none(){return Err("Start sing-box before probing.".into())}i.health="checking".into();i.health_reason=None;i.next_action=None;i.pid.unwrap()};    let shared=Arc::clone(&state);let handle=app.clone();    std::thread::spawn(move||{let result=probe_proxy();if let Ok(mut i)=shared.0.lock(){if i.pid==Some(pid){match result{Ok(())=>{i.health="healthy".into();i.health_reason=Some("Proxy HTTP probe succeeded".into());i.next_action=None;i.last_error=None;},Err(e)=>{let (reason,action)=map_error(&e);i.health=if e.starts_with("Unreachable"){"unreachable"}else{"degraded"}.into();i.health_reason=Some(reason.clone());i.next_action=Some(action);i.last_error=Some(reason);}}}}let _=handle.emit("singbox-health-updated",());});    Ok("Proxy health check started.".into())}#[tauri::command] fn stop_core(state:State<'_,Arc<CoreState>>)->Result<String,String>{
     let mut i=state.0.lock().map_err(|e|e.to_string())?;if let Some(child)=i.child.take(){child.kill().map_err(|e|e.to_string())?;}
     i.pid=None;i.status="disconnected".into();i.health="unknown".into();i.health_reason=None;i.next_action=None;i.last_error=None;Ok("sing-box stopped.".into())
 }
@@ -139,7 +139,7 @@ fn probe_proxy()->Result<(),String>{
 }
 pub fn run(){
     let app=tauri::Builder::default().plugin(tauri_plugin_shell::init()).plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init())
-    .manage(Arc::new(CoreState::default())).invoke_handler(tauri::generate_handler![start_core,stop_core,get_core_status,load_profiles,save_profiles,get_logs,clear_logs])
+    .manage(Arc::new(CoreState::default())).invoke_handler(tauri::generate_handler![start_core,stop_core,get_core_status,load_profiles,save_profiles,get_logs,clear_logs,reprobe_core])
     .build(tauri::generate_context!()).expect("ELIO Connect failed to build");
     app.run(|handle,event|{if let RunEvent::Exit=event{if let Some(state)=handle.try_state::<Arc<CoreState>>(){if let Ok(mut i)=state.0.lock(){if let Some(child)=i.child.take(){let _=child.kill();}i.pid=None;i.status="disconnected".into();}}}});
 }
