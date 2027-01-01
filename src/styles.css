@@ -32,3 +32,31 @@ button:focus-visible,textarea:focus-visible{outline:2px solid #c4b5fd;outline-of
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 .analyzer-frame-wrap{width:100%;height:calc(100vh - 118px);min-height:720px;overflow:hidden;border:1px solid rgba(120,160,220,.18);border-radius:18px;background:#07111f}.analyzer-frame{width:100%;height:100%;border:0;background:#07111f}
+
+
+/* Approved ELIO Connect desktop shell refinement */
+:root{color-scheme:dark;--elio-purple:#8b5cf6;--elio-purple-bright:#9333ea;--elio-ground:#101116;--elio-panel:rgba(28,29,39,.87)}
+body{font-family:"Inter","Segoe UI Variable","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.cockpit{background:radial-gradient(ellipse at 78% 5%,rgba(111,49,190,.12),transparent 35%),#101116}
+.sidebar{flex-basis:248px;margin:0;min-height:100vh;border:0;border-right:1px solid rgba(255,255,255,.07);border-radius:0;background:rgba(18,19,27,.96);padding:24px 16px}
+.brand-mark{padding:3px 8px 32px}.brand-mark>span{background:linear-gradient(145deg,#a78bfa,#7c3aed)}
+.brand-mark b{font-size:15px;letter-spacing:.1px}.brand-mark small{color:#9d8cc9;letter-spacing:1px}
+.nav-label,.eyebrow{color:#9992aa}.nav{border-radius:8px;color:#a8a7b5}.nav.active{background:rgba(139,92,246,.14);border-color:rgba(167,139,250,.2);box-shadow:inset 3px 0 #8b5cf6}.nav.active svg{color:#b69aff}
+.settings-nav{margin-top:28px}.sidebar-bottom{padding-top:20px}.sidebar-status{display:flex;align-items:center;gap:9px;color:#aaa8b7;font-size:11px;margin-bottom:14px}.brand-foot{border:0;margin:13px 4px 0;padding:0;color:#858392;font:10px "JetBrains Mono",Consolas,monospace}
+.workspace{width:auto;max-width:none;flex:1;min-width:0;margin:0;padding:0 34px 32px}
+.topbar{height:62px;margin:0 -34px 26px;padding:0 34px;border-bottom:1px solid rgba(255,255,255,.07)}
+.breadcrumb{font-size:12px;color:#d6d3df;font-weight:600}.top-status{border:1px solid rgba(139,92,246,.24);background:rgba(139,92,246,.09);color:#c4b5fd}
+.hero{min-height:205px;padding:27px 30px;border-radius:14px;background:linear-gradient(110deg,rgba(29,29,42,.94),rgba(25,25,37,.87));border-color:rgba(255,255,255,.09)}
+.engine-badge{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(167,139,250,.24);background:rgba(139,92,246,.12);border-radius:30px;padding:6px 10px;color:#d3c2ff;font-size:10px}
+.hero h2{font-size:28px;margin-top:12px}.hero-actions{align-items:center}.hero-actions small{color:#a29eaf;font-size:10px}
+.route-modes{display:flex;gap:0;margin-top:22px;padding:3px;border:1px solid rgba(255,255,255,.1);border-radius:9px;background:rgba(9,10,16,.58);width:max-content;max-width:100%}
+.mode-choice{padding:9px 16px;border:0;border-radius:7px;background:transparent;color:#aaa7b5;font-size:11px}.mode-choice.active{background:rgba(139,92,246,.2);color:#eee7ff;box-shadow:inset 0 0 0 1px rgba(167,139,250,.15)}
+.primary{background:linear-gradient(110deg,#7c3aed,#9333ea)!important;border:1px solid rgba(196,181,253,.25)!important;box-shadow:0 8px 22px rgba(124,58,237,.25)!important}
+.telemetry-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.telemetry{min-height:178px;padding:20px;border-radius:13px;background:var(--elio-panel);border-color:rgba(255,255,255,.08)}
+.metric-head{color:#a6a1b3}.metric-head svg{color:#a78bfa}.metric-value{font-size:22px}.metric-hint,.fix-hint{color:#9a97a7}.fix-hint{display:block;margin-top:10px;font-size:10px}.sparkline{margin:15px 0 4px;color:#9a83d5;letter-spacing:4px;font-size:19px}
+.insight-row{border-radius:13px;background:var(--elio-panel);border-color:rgba(255,255,255,.08)}
+.status-message{color:#a7a3b3;font-size:11px}
+.content-panel,.profile-row{background:var(--elio-panel);border-color:rgba(255,255,255,.08)}
+textarea{background:#151620!important;color:#eee!important;border-color:rgba(255,255,255,.13)!important}
+@media(max-width:980px){.sidebar{flex-basis:215px}.workspace{padding-left:22px;padding-right:22px}.topbar{margin-left:-22px;margin-right:-22px;padding-left:22px;padding-right:22px}.telemetry-grid{grid-template-columns:1fr}}
+@media(max-width:760px){.sidebar{flex-basis:auto;width:100%;min-height:auto}.workspace{padding:18px 14px}.topbar{margin:0 0 18px;padding:0;height:52px}.telemetry-grid{grid-template-columns:1fr}.route-modes{width:100%;flex-wrap:wrap}.mode-choice{flex:1}}
