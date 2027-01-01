@@ -35,7 +35,7 @@ function fromVless(raw: string): Profile {
   const security = q.get("security") || "none";
   const out: Record<string, any> = { type: "vless", tag: "proxy", server: u.hostname, server_port: Number(u.port || 443), uuid: decodeURIComponent(u.username), flow: q.get("flow") || undefined };
   if (security === "tls" || security === "reality") {
-    out.tls = { enabled: true, server_name: q.get("sni") || q.get(" servername") || u.hostname,
+    out.tls = { enabled: true, server_name: q.get("sni") || q.get("servername") || u.hostname,
       insecure: ["1", "true"].includes((q.get("allowInsecure") || "false").toLowerCase()),
       alpn: q.get("alpn")?.split(",").filter(Boolean),
       utls: q.get("fp") ? { enabled: true, fingerprint: q.get("fp") } : undefined };
@@ -134,8 +134,10 @@ export function buildSingBoxConfig(profile: Profile): string {
     log: { level: "info" },
     inbounds: [{ type: "mixed", tag: "local-mixed", listen: "127.0.0.1", listen_port: 2080 }],
     outbounds: [proxy, { type: "direct", tag: "direct" }, { type: "block", tag: "block" }],
+    dns: { servers: [{ type: "local", tag: "local" }], final: "local" },
     route: {
       rules: [
+        { protocol: ["dns"], outbound: "direct" },
         { ip_is_private: true, outbound: "direct" },
         { domain_suffix: [".local", ".lan"], outbound: "direct" }
       ],
