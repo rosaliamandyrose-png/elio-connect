@@ -2,6 +2,8 @@ use serde::Serialize;
 use std::{fs::{self, OpenOptions}, io::{Read, Write}, net::TcpStream, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
 use tauri::{Emitter, Manager, RunEvent, State};
 use tauri_plugin_shell::{process::{CommandChild, CommandEvent}, ShellExt};
+use std::process::Command;
+use winreg::{RegKey, enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WRITE}};
 
 const LOG_NAME: &str = "sing-box.log";
 const LOG_LIMIT: u64 = 1024 * 1024;
@@ -21,6 +23,31 @@ struct CoreInner {
     health: String, health_reason: Option<String>, next_action: Option<String>,
 }
 struct CoreState(Mutex<CoreInner>);
+#[derive(Serialize, serde::Deserialize)]
+struct ProxySnapshot { enabled: Option<u32>, server: Option<String>, override_list: Option<String> }
+fn proxy_key() -> Result<RegKey,String> {
+    RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings", KEY_READ | KEY_WRITE).map_err(|e|e.to_string())
+}
+fn enable_system_proxy() -> Result<(),String> {
+    let key=proxy_key()?; let path=app_data_dir()?.join("system-proxy-restore.json");
+    if !path.exists() {
+        let snapshot=ProxySnapshot { enabled:key.get_value("ProxyEnable").ok(), server:key.get_value("ProxyServer").ok(), override_list:key.get_value("ProxyOverride").ok() };
+        fs::write(&path,serde_json::to_vec(&snapshot).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+    }
+    key.set_value("ProxyServer", &"127.0.0.1:2080").map_err(|e|e.to_string())?;
+    key.set_value("ProxyEnable", &1u32).map_err(|e|e.to_string())?;
+    Ok(())
+}
+fn restore_system_proxy() -> Result<(),String> {
+    let path=app_data_dir()?.join("system-proxy-restore.json"); if !path.exists(){return Ok(())}
+    let snapshot:ProxySnapshot=serde_json::from_slice(&fs::read(&path).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
+    let key=proxy_key()?;
+    match snapshot.enabled {Some(v)=>key.set_value("ProxyEnable",&v).map_err(|e|e.to_string())?,None=>{let _=key.delete_value("ProxyEnable");}}
+    match snapshot.server {Some(v)=>key.set_value("ProxyServer",&v).map_err(|e|e.to_string())?,None=>{let _=key.delete_value("ProxyServer");}}
+    match snapshot.override_list {Some(v)=>key.set_value("ProxyOverride",&v).map_err(|e|e.to_string())?,None=>{let _=key.delete_value("ProxyOverride");}}
+    fs::remove_file(path).map_err(|e|e.to_string())?; Ok(())
+}
+fn is_elevated() -> bool { Command::new("net").arg("session").output().map(|o|o.status.success()).unwrap_or(false) }
 impl Default for CoreState {
     fn default() -> Self { Self(Mutex::new(CoreInner { child:None,status:"disconnected".into(),pid:None,last_error:None,health:"unknown".into(),health_reason:None,next_action:None })) }
 }
@@ -112,12 +139,14 @@ fn probe_proxy()->(Result<(),String>,Result<(),String>) {
     Ok(content.lines().rev().take(200).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n"))
 }
 #[tauri::command] fn clear_logs()->Result<(),String>{fs::write(app_data_dir()?.join(LOG_NAME),"").map_err(|e|e.to_string())}
-#[tauri::command] fn start_core(app:tauri::AppHandle,state:State<'_,Arc<CoreState>>,config_json:String)->Result<String,String>{
+#[tauri::command] fn start_core(app:tauri::AppHandle,state:State<'_,Arc<CoreState>>,config_json:String,mode:String)->Result<String,String>{
+    if mode=="tun" && !is_elevated(){return Err("TUN mode requires administrator privileges. Close ELIO Connect, relaunch it with Run as administrator, then enable TUN again.".into())}
+    if mode=="system-proxy" { enable_system_proxy()?; }
     {let mut i=state.0.lock().map_err(|e|e.to_string())?; if i.child.is_some(){return Err("sing-box is already running.".into())} i.status="connecting".into();i.health="checking".into();i.health_reason=None;i.next_action=None;i.last_error=None;}
     let dir=app_data_dir()?; let config=dir.join("config.json"); fs::write(&config,config_json).map_err(|e|e.to_string())?;
     let arg=config.to_string_lossy().to_string();
     let command=app.shell().sidecar("sing-box").map_err(|e|e.to_string())?.args(["run","-c",arg.as_str()]);
-    let (mut events,child)=command.spawn().map_err(|e|e.to_string())?; let pid=child.pid();
+    let (mut events,child)=command.spawn().map_err(|e|{if mode=="system-proxy"{let _=restore_system_proxy();}e.to_string()})?; let pid=child.pid();
     {let mut i=state.0.lock().map_err(|e|e.to_string())?;i.pid=Some(pid);i.child=Some(child);}
     let shared=Arc::clone(&state);let handle=app.clone();
     tauri::async_runtime::spawn(async move{
@@ -215,8 +244,9 @@ fn reprobe_core(app: tauri::AppHandle, state: State<'_, Arc<CoreState>>) -> Resu
     Ok("Proxy health check started.".into())
 }
 #[tauri::command] fn stop_core(state:State<'_,Arc<CoreState>>)->Result<String,String>{
+    let restore_result=restore_system_proxy();
     let mut i=state.0.lock().map_err(|e|e.to_string())?;if let Some(child)=i.child.take(){child.kill().map_err(|e|e.to_string())?;}
-    i.pid=None;i.status="disconnected".into();i.health="unknown".into();i.health_reason=None;i.next_action=None;i.last_error=None;Ok("sing-box stopped.".into())
+    i.pid=None;i.status="disconnected".into();i.health="unknown".into();i.health_reason=None;i.next_action=None;i.last_error=None;restore_result?;Ok("sing-box stopped; Windows proxy settings restored.".into())
 }
 #[tauri::command] fn get_core_status(state:State<'_,Arc<CoreState>>)->Result<CoreStatus,String>{
     let i=state.0.lock().map_err(|e|e.to_string())?;
@@ -226,5 +256,5 @@ pub fn run(){
     let app=tauri::Builder::default().plugin(tauri_plugin_shell::init()).plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init())
     .manage(Arc::new(CoreState::default())).invoke_handler(tauri::generate_handler![start_core,stop_core,get_core_status,load_profiles,save_profiles,get_logs,clear_logs,reprobe_core])
     .build(tauri::generate_context!()).expect("ELIO Connect failed to build");
-    app.run(|handle,event|{if let RunEvent::Exit=event{if let Some(state)=handle.try_state::<Arc<CoreState>>(){if let Ok(mut i)=state.0.lock(){if let Some(child)=i.child.take(){let _=child.kill();}i.pid=None;i.status="disconnected".into();}}}});
+    app.run(|handle,event|{if let RunEvent::Exit=event{if let Some(state)=handle.try_state::<Arc<CoreState>>(){if let Ok(mut i)=state.0.lock(){if let Some(child)=i.child.take(){let _=child.kill();}let _=restore_system_proxy();i.pid=None;i.status="disconnected".into();}}}});
 }
