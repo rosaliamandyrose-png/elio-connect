@@ -128,13 +128,15 @@ export function parseShareLink(rawInput: string): Profile {
   throw new Error("Unsupported link. Supported: VLESS, VMess, Trojan, Shadowsocks, SOCKS, HTTP and HTTPS.");
 }
 
-export function buildSingBoxConfig(profile: Profile): string {
+export function buildSingBoxConfig(profile: Profile, mode: 'direct' | 'system-proxy' | 'tun' = 'direct'): string {
   const proxy = profile.isDirect ? { type: "direct", tag: "proxy" } : { ...profile.outbound, tag: "proxy" };
   const config = {
     log: { level: "info" },
-    inbounds: [{ type: "mixed", tag: "local-mixed", listen: "127.0.0.1", listen_port: 2080 }],
+    inbounds: mode === "tun" ? [
+      { type: "tun", tag: "elio-tun", interface_name: "ELIO-TUN", address: ["172.19.0.1/30"], auto_route: true, strict_route: false, route_exclude_address: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"], stack: "system" }
+    ] : [{ type: "mixed", tag: "local-mixed", listen: "127.0.0.1", listen_port: 2080 }],
     outbounds: [proxy, { type: "direct", tag: "direct" }, { type: "block", tag: "block" }],
-    dns: { servers: [{ type: "local", tag: "local" }], final: "local" },
+    dns: { servers: [{ type: "local", tag: "local" }], final: "local", strategy: "prefer_ipv4" },
     route: {
       rules: [
         { protocol: ["dns"], outbound: "direct" },
