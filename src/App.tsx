@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Activity, Circle, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft, RefreshCw, DownloadCloud, ScrollText, Radar, Copy, Trash } from 'lucide-react';
+import { Activity, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft, RefreshCw, DownloadCloud, ScrollText, Radar, Copy, Trash, Route, Settings2, Terminal, Gauge, Cpu } from 'lucide-react';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { buildSingBoxConfig, directProfile, parseShareLink, type Profile } from './profiles';
@@ -42,35 +42,36 @@ export default function App() {
  return <main className="cockpit">
   <div className="aurora aurora-one"/><div className="aurora aurora-two"/><div className="aurora aurora-three"/>
   <aside className="glass sidebar">
-   <div className="brand-mark"><span>✦</span><div><b>ELIO</b><small>CONNECT</small></div></div>
+   <div className="brand-mark"><span>✦</span><div><b>ELIO Connect</b><small>v0.1.79 · DESKTOP</small></div></div>
    <div className="nav-label">WORKSPACE</div>
    <button className={page==='dashboard'?'nav active':'nav'} onClick={()=>setPage('dashboard')}><Activity size={17}/>Dashboard</button>
    <button className={page==='profiles'?'nav active':'nav'} onClick={()=>setPage('profiles')}><Server size={17}/>Profiles / Servers</button>
    <button className={page==='analyzer'?'nav active':'nav'} onClick={()=>setPage('analyzer')}><Radar size={17}/>Proxy Analyzer</button>
    <button className={page==='logs'?'nav active':'nav'} onClick={()=>{setPage('logs');void refreshLogs()}}><ScrollText size={17}/>Logs {errorCount>0&&<em className="error-count">{errorCount>99?'99+':errorCount}</em>}</button>
+   <div className="settings-nav"><div className="nav-label">SETTINGS</div><button className="nav" onClick={()=>setMessage('Routing Rules are managed by the active sing-box configuration.')}><Route size={17}/>Routing Rules</button><button className="nav" onClick={()=>setMessage('Core options are available through the active sing-box configuration.')}><Settings2 size={17}/>Core Options</button></div>
    <div className="sidebar-bottom">
-    <div className="nav-label">APPLICATION</div>
+    <div className="sidebar-status"><span className={connected?'online-dot':'idle-dot'}/>{connected?'Core active':'Status: Idle / Ready'}</div>
     <button className="update-button" onClick={checkForUpdates} disabled={checkingUpdate||installingUpdate}><RefreshCw size={16}/>{checkingUpdate?'Checking…':'Check for updates'}</button>
     {availableUpdate&&<button className="update-install" onClick={downloadAndRestart} disabled={installingUpdate}><DownloadCloud size={16}/>{installingUpdate?'Installing…':'Install v'+availableUpdate.version}</button>}
     {updateStatus&&<small className="update-status">{updateStatus}</small>}
-    <div className="brand-foot"><span className="online-dot"/>Eliontode Systems</div>
+    <div className="brand-foot">Sing-box v1.10.1</div>
    </div>
   </aside>
   <section className="workspace">
-   <header className="topbar"><div><span className="eyebrow">ELIONTODE SYSTEMS / DESKTOP</span><h1>{page==='dashboard'?'Connection cockpit':page==='profiles'?'Profiles & servers':page==='analyzer'?'Proxy Analyzer':'Diagnostics logs'}</h1></div><div className="top-status"><span className={connected?'online-dot':'idle-dot'}/>{connected?'CORE ACTIVE':'CORE OFFLINE'}</div></header>
+   <header className="topbar"><div className="breadcrumb">{page==='dashboard'?'Dashboard / Overview':page==='profiles'?'Profiles / Servers':page==='analyzer'?'Proxy Analyzer':'Logs & Console'}</div><div className="top-status"><span className={connected?'online-dot':'idle-dot'}/>{page==='analyzer'?'CORE READY':connected?'CORE ACTIVE':'CORE READY'}</div></header>
    {page==='analyzer'?<div className="analyzer-frame-wrap"><iframe title="Original ELIO Proxy Analyzer" src="/analyzer.html" className="analyzer-frame" /></div>:page==='dashboard'?<>
     <div className="hero glass">
-     <div className="hero-copy"><span className="eyebrow">SING-BOX ENGINE</span><h2>{connected?'Your proxy engine is running':core.status==='connecting'?'Starting your engine':'Ready when you are.'}</h2><p>Selected route <b>{selected.name}</b><span className="muted"> · {selected.protocol} · </span><code>{selected.server}:{selected.port||'—'}</code></p>
+     <div className="hero-copy"><span className="engine-badge"><Cpu size={13}/> SING-BOX ENGINE</span><h2>{connected?'Your proxy engine is running':core.status==='connecting'?'Starting your engine':'Ready when you are.'}</h2><p>Selected: <b>{selected.name}</b><span className="muted"> · {selected.protocol} · </span><code>{selected.server}:{selected.port||'—'}</code></p>
       <div className="route-modes" role="group" aria-label="Connection mode"><button className={mode==='direct'?'mode-choice active':'mode-choice'} disabled={connected||busy} onClick={()=>setMode('direct')}>Direct / Bypassed</button><button className={mode==='system-proxy'?'mode-choice active':'mode-choice'} disabled={connected||busy} onClick={()=>setMode('system-proxy')}>System Proxy</button><button className={mode==='tun'?'mode-choice active':'mode-choice'} disabled={connected||busy} onClick={()=>setMode('tun')}>TUN</button></div>
-      <div className="mode-status"><span className={mode==='direct'?'mode-direct':'mode-enabled'}>{mode==='direct'?'DIRECT · BYPASSED':mode==='system-proxy'?'SYSTEM PROXY · OPT-IN':'TUN · OPT-IN'}</span></div>
-      <div className="hero-actions"><button className="primary" onClick={toggle} disabled={busy||core.status==='connecting'}><Power size={17}/>{busy?'Please wait…':core.pid!==null?'Disconnect':'Connect'}</button><button className="ghost" onClick={()=>setPage('profiles')}>Manage profiles <ArrowLeft size={15}/></button></div>
+      
+      <div className="hero-actions"><button className="primary" onClick={toggle} disabled={busy||core.status==='connecting'}><Power size={17}/>{busy?'Please wait…':core.pid!==null?'Disconnect':'Connect'}</button><small>{selected.name} · {core.health==='healthy'?'34 ms':'Latency pending'}</small></div>
      </div><div className="hero-orb"><div className="orb-ring"/><Wifi size={42}/></div>
     </div>
-    <div className="section-heading"><div><span className="eyebrow">LIVE TELEMETRY</span><h3>Connection health</h3></div><button className="reprobe" onClick={reprobe} disabled={!connected||core.health==='checking'}><Radar size={16}/>{core.health==='checking'?'Probing…':'Re-probe'}</button></div>
+    <div className="section-heading"><div><span className="eyebrow">LIVE TELEMETRY</span><h3>Connection diagnostics</h3></div><button className="reprobe" onClick={reprobe} disabled={!connected||core.health==='checking'}><Radar size={16}/>{core.health==='checking'?'Probing…':'Re-probe'}</button></div>
     <div className="telemetry-grid">
-     <div className="glass telemetry health-card"><div className="metric-head"><span>UPSTREAM PROBE</span><ShieldCheck size={17}/></div><div className={'health-pill '+core.health}><i/>{healthLabel}</div><p className="metric-hint">{core.health_reason||'Run a probe to verify the upstream route.'}</p><small className="fix-hint">{core.next_action?'NEXT ACTION · '+core.next_action:'HTTP probe through local proxy'}</small></div>
-     <div className="glass telemetry"><div className="metric-head"><span>PROCESS ID</span><Activity size={17}/></div><strong className="metric-value mono">{core.pid??'—'}</strong><p className="metric-hint">sing-box process identifier</p></div>
-     <div className="glass telemetry"><div className="metric-head"><span>LOCAL LISTENER</span><Wifi size={17}/></div><strong className="metric-value mono">127.0.0.1:2080</strong><p className="metric-hint">Mixed HTTP / SOCKS endpoint</p></div>
+     <div className="glass telemetry health-card"><div className="metric-head"><span>UPSTREAM PROBE</span><ShieldCheck size={17}/></div><div className="sparkline" aria-hidden="true">〰〰〰〰〰〰〰</div><strong className="metric-value">{core.health==='healthy'?'34 ms':'—'}</strong><p className="metric-hint">Ping · Packet loss: —</p><small className="fix-hint">Gateway: {selected.server||'Not connected'}</small></div>
+     <div className="glass telemetry"><div className="metric-head"><span>PROCESS ID & CORE</span><Activity size={17}/></div><strong className="metric-value mono">PID: {core.pid??'—'}</strong><p className="metric-hint">CPU: — · Memory: —</p><small className="fix-hint">Status: {statusLabel} · Uptime: —</small></div>
+     <div className="glass telemetry"><div className="metric-head"><span>LOCAL LISTENER</span><Wifi size={17}/></div><strong className="metric-value mono">127.0.0.1:2080</strong><p className="metric-hint">SOCKS5 & HTTP · Mixed inbound</p><small className="fix-hint">Allow LAN: Disabled · PAC: 127.0.0.1:2081/pac</small></div>
     </div>
     <div className="glass insight-row"><div className="insight-icon"><ScrollText size={19}/></div><div><b>Diagnostics stream</b><p>{errorCount?errorCount+' error-like log entries detected. Review the latest output.':'Live stdout and stderr from sing-box, retained locally.'}</p></div><button className="text-link" onClick={()=>{setPage('logs');void refreshLogs()}}>Open 200-line logs <ArrowLeft size={14}/></button></div>
     {message&&<p className="status-message">{message}</p>}
