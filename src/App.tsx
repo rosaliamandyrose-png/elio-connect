@@ -177,6 +177,11 @@ export default function App() {
         </div>
         <p className="note">{message}</p>
         <button className="secondary" onClick={() => setPage('dashboard')}><ArrowLeft size={16}/> Back to dashboard</button>
+      </> : page === 'profiles' ? <>
+        <header><small>ELIONTODE SYSTEMS</small><h1>Profiles / Servers</h1><p>Import and manage proxy share links on this device.</p></header>
+        <div className="import-panel"><label htmlFor="share-link">Import link</label><textarea id="share-link" rows={3} value={link} onChange={e => setLink(e.target.value)} placeholder="Paste vless://, vmess://, trojan://, ss://, socks://, http:// or https:// link"/><button onClick={importLink} disabled={!link.trim()}><Plus size={16}/> Import profile</button></div>
+        <div className="profile-list">{profiles.map(profile => <div className={'profile-row ' + (selectedId === profile.id ? 'selected' : '')} key={profile.id}><button className="profile-select" onClick={() => { setSelectedId(profile.id); setMessage('Selected ' + profile.name + '.'); }}><span className="protocol">{profile.protocol}</span><strong>{profile.name}</strong><small>{profile.server}{profile.port ? ':' + profile.port : ''}</small></button><span className="profile-active">{selectedId === profile.id ? 'Selected' : ''}</span>{!profile.isDirect && <button className="icon-button" title="Delete profile" onClick={() => void removeProfile(profile.id)}><Trash2 size={16}/></button>}</div>)}</div>
+        <p className="note">{message}</p><button className="secondary" onClick={() => setPage('dashboard')}><ArrowLeft size={16}/> Back to dashboard</button>
       </> : <>
         <header><small>ELIONTODE SYSTEMS</small><h1>sing-box Logs</h1><p>Latest 200 stdout and stderr lines. Logs are stored locally and rotated automatically.</p></header>
         <div className="log-actions"><button onClick={() => void navigator.clipboard.writeText(logs)}>Copy logs</button><button className="secondary" onClick={async () => { await invoke('clear_logs'); setLogs(''); }}>Clear logs</button><button className="secondary" onClick={() => void refreshLogs()}>Refresh</button></div>
