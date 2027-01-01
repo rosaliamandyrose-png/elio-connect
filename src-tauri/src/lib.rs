@@ -156,7 +156,65 @@ fn probe_proxy()->(Result<(),String>,Result<(),String>) {
     });
     Ok(format!("sing-box started (PID {pid}); checking upstream proxy health."))
 }
-#[tauri::command] fn reprobe_core(app:tauri::AppHandle,state:State<'_,Arc<CoreState>>)->Result<String,String>{    let pid={let mut i=state.0.lock().map_err(|e|e.to_string())?;if i.pid.is_none(){return Err("Start sing-box before probing.".into())}i.health="checking".into();i.health_reason=None;i.next_action=None;i.pid.unwrap()};    let shared=Arc::clone(&state);let handle=app.clone();    std::thread::spawn(move||{let (socks,http)=probe_proxy();if let Ok(mut i)=shared.0.lock(){if i.pid==Some(pid){let socks_ok=socks.is_ok();let http_ok=http.is_ok();let summary=format!("SOCKS5: {}; HTTP CONNECT: {}",if socks_ok{"PASS"}else{"FAIL"},if http_ok{"PASS"}else{"FAIL"});if socks_ok&&http_ok{i.health="healthy".into();i.health_reason=Some(summary);i.next_action=None;i.last_error=None;}else{let details=format!("{}; {}",socks.as_ref().err().map(|e|format!("SOCKS5 {e}")).unwrap_or_default(),http.as_ref().err().map(|e|format!("HTTP CONNECT {e}")).unwrap_or_default());let(reason,action)=map_error(&details);i.health=if details.to_lowercase().contains("listener unavailable"){"unreachable"}else{"degraded"}.into();i.health_reason=Some(format!("{summary}. {details}"));i.next_action=Some(if !http_ok&&socks_ok{"Enable/repair the mixed HTTP inbound on 127.0.0.1:2080"}else if !socks_ok&&http_ok{"Check the mixed inbound SOCKS5 listener on 127.0.0.1:2080"}else{action});i.last_error=Some(reason);}}}}let _=handle.emit("singbox-health-updated",());});    Ok("Proxy health check started.".into())}#[tauri::command] fn stop_core(state:State<'_,Arc<CoreState>>)->Result<String,String>{
+#[tauri::command]
+fn reprobe_core(app: tauri::AppHandle, state: State<'_, Arc<CoreState>>) -> Result<String, String> {
+    let pid = {
+        let mut inner = state.0.lock().map_err(|e| e.to_string())?;
+        if inner.pid.is_none() {
+            return Err("Start sing-box before probing.".into());
+        }
+        inner.health = "checking".into();
+        inner.health_reason = None;
+        inner.next_action = None;
+        inner.pid.unwrap()
+    };
+    let shared = Arc::clone(&state);
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let (socks, http) = probe_proxy();
+        if let Ok(mut inner) = shared.0.lock() {
+            if inner.pid == Some(pid) {
+                let socks_ok = socks.is_ok();
+                let http_ok = http.is_ok();
+                let summary = format!(
+                    "SOCKS5: {}; HTTP CONNECT: {}",
+                    if socks_ok { "PASS" } else { "FAIL" },
+                    if http_ok { "PASS" } else { "FAIL" }
+                );
+                if socks_ok && http_ok {
+                    inner.health = "healthy".into();
+                    inner.health_reason = Some(summary);
+                    inner.next_action = None;
+                    inner.last_error = None;
+                } else {
+                    let details = format!(
+                        "{}; {}",
+                        socks.as_ref().err().map(|e| format!("SOCKS5 {e}")).unwrap_or_default(),
+                        http.as_ref().err().map(|e| format!("HTTP CONNECT {e}")).unwrap_or_default()
+                    );
+                    let (reason, action) = map_error(&details);
+                    inner.health = if details.to_lowercase().contains("listener unavailable") {
+                        "unreachable"
+                    } else {
+                        "degraded"
+                    }.into();
+                    inner.health_reason = Some(format!("{summary}. {details}"));
+                    inner.next_action = Some(if !http_ok && socks_ok {
+                        "Enable/repair the mixed HTTP inbound on 127.0.0.1:2080"
+                    } else if !socks_ok && http_ok {
+                        "Check the mixed inbound SOCKS5 listener on 127.0.0.1:2080"
+                    } else {
+                        &action
+                    }.to_string());
+                    inner.last_error = Some(reason);
+                }
+            }
+        }
+        let _ = handle.emit("singbox-health-updated", ());
+    });
+    Ok("Proxy health check started.".into())
+}
+#[tauri::command] fn stop_core(state:State<'_,Arc<CoreState>>)->Result<String,String>{
     let mut i=state.0.lock().map_err(|e|e.to_string())?;if let Some(child)=i.child.take(){child.kill().map_err(|e|e.to_string())?;}
     i.pid=None;i.status="disconnected".into();i.health="unknown".into();i.health_reason=None;i.next_action=None;i.last_error=None;Ok("sing-box stopped.".into())
 }
