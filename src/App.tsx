@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { Activity, Circle, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft } from 'lucide-react';
+import { Activity, Circle, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft, RefreshCw, DownloadCloud } from 'lucide-react';
+import { check, type Update } from '@tauri-apps/plugin-updater';
+import { relaunch } from '@tauri-apps/plugin-process';
 import { buildSingBoxConfig, directProfile, parseShareLink, type Profile } from './profiles';
 
 type CoreStatus = { status: 'disconnected' | 'connecting' | 'connected' | 'error'; pid: number | null; last_error: string | null };
@@ -13,6 +15,10 @@ export default function App() {
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('Ready. Select a profile and connect.');
+  const [availableUpdate, setAvailableUpdate] = useState<Update | null>(null);
+  const [updateStatus, setUpdateStatus] = useState('');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
   const selected = useMemo(() => profiles.find(p => p.id === selectedId) || profiles[0] || directProfile(), [profiles, selectedId]);
 
   const persist = useCallback(async (next: Profile[]) => {
@@ -74,6 +80,42 @@ export default function App() {
     finally { setBusy(false); }
   };
 
+  const checkForUpdates = async () => {
+    setCheckingUpdate(true);
+    setUpdateStatus('Checking...');
+    setAvailableUpdate(null);
+    try {
+      const update = await check();
+      if (update) {
+        setAvailableUpdate(update);
+        setUpdateStatus('Update available: v' + update.version);
+      } else {
+        setUpdateStatus('Up to date');
+      }
+    } catch (error) {
+      setUpdateStatus('Update check failed: ' + String(error));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const downloadAndRestart = async () => {
+    if (!availableUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateStatus('Downloading...');
+    try {
+      await availableUpdate.downloadAndInstall((event) => {
+        if (event.event === 'Started') setUpdateStatus('Downloading...');
+        if (event.event === 'Progress') setUpdateStatus('Downloading... ' + Math.round((event.data.chunkLength || 0) / 1024) + ' KB received');
+        if (event.event === 'Finished') setUpdateStatus('Installing update and restarting...');
+      });
+      await relaunch();
+    } catch (error) {
+      setUpdateStatus('Update installation failed: ' + String(error));
+      setInstallingUpdate(false);
+    }
+  };
+
   const connected = core.status === 'connected';
   const statusLabel = core.status[0].toUpperCase() + core.status.slice(1);
 
@@ -82,6 +124,11 @@ export default function App() {
       <h2>ELIO <small>CONNECT</small></h2>
       <button className={page === 'dashboard' ? 'active' : ''} onClick={() => setPage('dashboard')}><Activity size={16}/> Dashboard</button>
       <button className={page === 'profiles' ? 'active' : ''} onClick={() => setPage('profiles')}><Server size={16}/> Profiles / Servers</button>
+      <div className="update-nav">
+        <button onClick={checkForUpdates} disabled={checkingUpdate || installingUpdate}><RefreshCw size={16}/> {checkingUpdate ? 'Checking...' : 'Check for updates'}</button>
+        {availableUpdate && <button className="install-update" onClick={downloadAndRestart} disabled={installingUpdate}><DownloadCloud size={16}/> {installingUpdate ? 'Downloading...' : 'Download & Restart · v' + availableUpdate.version}</button>}
+        {updateStatus && <small>{updateStatus}</small>}
+      </div>
       <p>Eliontode Systems</p>
     </aside>
     <section>
