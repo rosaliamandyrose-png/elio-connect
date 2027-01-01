@@ -3,5 +3,11 @@
   "identifier": "default",
   "description": "Default permissions for ELIO Connect",
   "windows": ["main"],
-  "permissions": ["core:default", { "identifier": "shell:allow-spawn", "allow": [{ "name": "binaries/sing-box", "sidecar": true, "args": true }] }, "shell:allow-kill"]
+  "permissions": [
+    "core:default",
+    { "identifier": "shell:allow-spawn", "allow": [{ "name": "binaries/sing-box", "sidecar": true, "args": true }] },
+    "shell:allow-kill",
+    "updater:default",
+    "process:allow-restart"
+  ]
 }
