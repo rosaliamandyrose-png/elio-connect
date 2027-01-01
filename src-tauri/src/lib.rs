@@ -148,7 +148,7 @@ pub fn run() {
         if let RunEvent::Exit = event {
             if let Some(state) = handle.try_state::<Arc<CoreState>>() {
                 if let Ok(mut inner) = state.0.lock() {
-                    if let Some(mut child) = inner.child.take() {
+                    if let Some(child) = inner.child.take() {
                         let _ = child.kill();
                     }
                     inner.pid = None;
