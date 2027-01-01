@@ -31,6 +31,37 @@ impl Default for CoreState {
     }
 }
 
+
+fn app_data_dir() -> Result<PathBuf, String> {
+    let root = std::env::var_os("APPDATA").map(PathBuf::from)
+        .ok_or_else(|| "Windows APPDATA directory is unavailable.".to_string())?;
+    let dir = root.join("com.eliontode.elio-connect");
+    fs::create_dir_all(&dir).map_err(|e| format!("Could not create app data directory: {e}"))?;
+    Ok(dir)
+}
+
+#[tauri::command]
+fn load_profiles() -> Result<String, String> {
+    let path = app_data_dir()?.join("profiles.json");
+    if !path.exists() {
+        fs::write(&path, "[]").map_err(|e| format!("Could not initialize profiles: {e}"))?;
+    }
+    fs::read_to_string(path).map_err(|e| format!("Could not read saved profiles: {e}"))
+}
+
+#[tauri::command]
+fn save_profiles(profiles_json: String) -> Result<String, String> {
+    let parsed: serde_json::Value = serde_json::from_str(&profiles_json)
+        .map_err(|e| format!("Invalid profiles JSON: {e}"))?;
+    if !parsed.is_array() {
+        return Err("Profiles data must be a JSON array.".into());
+    }
+    let path = app_data_dir()?.join("profiles.json");
+    fs::write(path, serde_json::to_string_pretty(&parsed).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("Could not save profiles: {e}"))?;
+    Ok("Profiles saved.".into())
+}
+
 #[tauri::command]
 fn start_core(app: tauri::AppHandle, state: State<'_, Arc<CoreState>>, config_json: String) -> Result<String, String> {
     {
@@ -141,7 +172,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(Arc::new(CoreState::default()))
-        .invoke_handler(tauri::generate_handler![start_core, stop_core, get_core_status])
+        .invoke_handler(tauri::generate_handler![start_core, stop_core, get_core_status, load_profiles, save_profiles])
         .build(tauri::generate_context!())
         .expect("ELIO Connect failed to build");
     app.run(|handle, event| {
