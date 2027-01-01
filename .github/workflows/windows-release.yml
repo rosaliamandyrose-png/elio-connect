@@ -14,9 +14,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+      - name: Download official sing-box Windows amd64 release
+        shell: pwsh
+        run: |
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/SagerNet/sing-box/releases/latest"
+          $asset = $release.assets | Where-Object { $_.name -match '^sing-box-.*-windows-amd64\.zip$' } | Select-Object -First 1
+          if (-not $asset) { throw "Could not find the official sing-box Windows amd64 ZIP asset." }
+          $archive = Join-Path $env:RUNNER_TEMP "sing-box.zip"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive
+          $extract = Join-Path $env:RUNNER_TEMP "sing-box"
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $exe = Get-ChildItem -Path $extract -Filter "sing-box.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "sing-box.exe was not found in the official release archive." }
+          New-Item -ItemType Directory -Force -Path "src-tauri/binaries" | Out-Null
+          Copy-Item $exe.FullName "src-tauri/binaries/sing-box-x86_64-pc-windows-msvc.exe" -Force
+          & "src-tauri/binaries/sing-box-x86_64-pc-windows-msvc.exe" version
+          if ($LASTEXITCODE -ne 0) { throw "Downloaded sing-box executable failed its version check." }
       - run: npm install
       - run: npm run tauri -- build
       - uses: actions/upload-artifact@v4
