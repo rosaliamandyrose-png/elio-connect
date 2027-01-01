@@ -10,20 +10,39 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "ELIO Connect", "width": 1180, "height": 780, "minWidth": 760, "minHeight": 600 }],
-    "security": { "csp": null }
+    "windows": [
+      {
+        "title": "ELIO Connect",
+        "width": 1180,
+        "height": 780,
+        "minWidth": 760,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
-    "externalBin": ["binaries/sing-box"],
-    "icon": ["icons/icon.ico"],
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "externalBin": [
+      "binaries/sing-box"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
     "createUpdaterArtifacts": true
   },
   "plugins": {
     "updater": {
-      "endpoints": ["https://github.com/rosaliamandyrose-png/elio-connect/releases/latest/download/latest.json"],
-      "pubkey": "UldUaWdrM2VJY05kcDZlRVo4SkQvWFlhNlRxL3ZYMFd4MFhuampTRElLdm0wLzdRZlZlOW5YaFg="
+      "endpoints": [
+        "https://github.com/rosaliamandyrose-png/elio-connect/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE3NURDMzIxREU0RDgyRTIKUldUaWdrM2VJY05kcDZlRVo4SkQvWFlhNlRxL3ZYMFd4MFhuampTRElLdm0wLzdRZlZlOW5YaFgK"
     }
   }
 }
