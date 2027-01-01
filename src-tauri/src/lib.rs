@@ -163,6 +163,7 @@ fn probe_proxy()->(Result<(),String>,Result<(),String>) {
                 },
                 CommandEvent::Error(message)=>{write_log(&handle,"ERR",message.as_bytes());if let Ok(mut i)=shared.0.lock(){if i.pid==Some(pid){i.status="error".into();i.last_error=Some(message);}}},
                 CommandEvent::Terminated(payload)=>{
+                    let _=restore_system_proxy();
                     if let Ok(mut i)=shared.0.lock(){if i.pid==Some(pid){i.child=None;i.pid=None;i.status=if payload.code.unwrap_or(1)==0{"disconnected"}else{"error"}.into();if payload.code.unwrap_or(1)!=0{i.last_error=Some(format!("sing-box exited with code {:?}",payload.code));i.health="unreachable".into();}}}break;
                 },
                 _=>{}
