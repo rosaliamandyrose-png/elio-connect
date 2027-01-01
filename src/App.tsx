@@ -14,6 +14,7 @@ export default function App() {
  const [link,setLink]=useState(''); const [busy,setBusy]=useState(false); const [message,setMessage]=useState('Ready. Select a profile and connect.');
  const [availableUpdate,setAvailableUpdate]=useState<Update|null>(null); const [updateStatus,setUpdateStatus]=useState('');
  const [checkingUpdate,setCheckingUpdate]=useState(false); const [installingUpdate,setInstallingUpdate]=useState(false);
+ const [mode,setMode]=useState<'direct'|'system-proxy'|'tun'>('direct');
  const selected=useMemo(()=>profiles.find(p=>p.id===selectedId)||profiles[0]||directProfile(),[profiles,selectedId]);
  const refresh=useCallback(async()=>{try{setCore(await invoke<CoreStatus>('get_core_status'))}catch(e){setMessage(String(e))}},[]);
  const refreshLogs=useCallback(async()=>{try{setLogs(await invoke<string>('get_logs'))}catch(e){setMessage(String(e))}},[]);
@@ -29,7 +30,7 @@ export default function App() {
  const persist=async(next:Profile[])=>{setProfiles(next);try{await invoke('save_profiles',{profilesJson:JSON.stringify(next.filter(p=>!p.isDirect))})}catch(e){setMessage(String(e))}};
  const importLink=async()=>{try{const p=parseShareLink(link);if(profiles.some(x=>!x.isDirect&&x.server===p.server&&x.port===p.port&&x.protocol===p.protocol))throw new Error('This server profile is already saved.');await persist([directProfile(),...profiles.filter(x=>!x.isDirect),p]);setSelectedId(p.id);setLink('');setMessage('Imported '+p.name)}catch(e){setMessage(String(e))}};
  const removeProfile=async(id:string)=>{if(id==='direct-test')return;await persist(profiles.filter(p=>p.id!==id));if(selectedId===id)setSelectedId('direct-test')};
- const toggle=async()=>{setBusy(true);try{const r=core.pid!==null?await invoke<string>('stop_core'):await invoke<string>('start_core',{configJson:buildSingBoxConfig(selected)});setMessage(r);await refresh()}catch(e){setMessage(String(e));await refresh()}finally{setBusy(false)}};
+ const toggle=async()=>{setBusy(true);try{const r=core.pid!==null?await invoke<string>('stop_core'):await invoke<string>('start_core',{configJson:buildSingBoxConfig(selected,mode),mode});setMessage(r);await refresh()}catch(e){setMessage(String(e));await refresh()}finally{setBusy(false)}};
  const reprobe=async()=>{try{setMessage(await invoke<string>('reprobe_core'));await refresh()}catch(e){setMessage(String(e))}};
  const checkForUpdates=async()=>{setCheckingUpdate(true);setAvailableUpdate(null);setUpdateStatus('Checking…');try{const u=await check();if(u){setAvailableUpdate(u);setUpdateStatus('Update available: v'+u.version)}else setUpdateStatus('Up to date')}catch(e){setUpdateStatus('Update check failed: '+String(e))}finally{setCheckingUpdate(false)}};
  const downloadAndRestart=async()=>{if(!availableUpdate)return;setInstallingUpdate(true);setUpdateStatus('Downloading…');try{await availableUpdate.downloadAndInstall(e=>{if(e.event==='Progress')setUpdateStatus('Downloading… '+Math.round((e.data.chunkLength||0)/1024)+' KB received');if(e.event==='Finished')setUpdateStatus('Installing and restarting…')});await relaunch()}catch(e){setUpdateStatus('Update failed: '+String(e));setInstallingUpdate(false)}};
@@ -57,6 +58,8 @@ export default function App() {
    {page==='dashboard'?<>
     <div className="hero glass">
      <div className="hero-copy"><span className="eyebrow">SING-BOX ENGINE</span><h2>{connected?'Your proxy engine is running':core.status==='connecting'?'Starting your engine':'Ready when you are.'}</h2><p>Selected route <b>{selected.name}</b><span className="muted"> · {selected.protocol} · </span><code>{selected.server}:{selected.port||'—'}</code></p>
+      <div className="route-modes" role="group" aria-label="Connection mode"><button className={mode==='direct'?'mode-choice active':'mode-choice'} disabled={connected||busy} onClick={()=>setMode('direct')}>Direct / Bypassed</button><button className={mode==='system-proxy'?'mode-choice active':'mode-choice'} disabled={connected||busy} onClick={()=>setMode('system-proxy')}>System Proxy</button><button className={mode==='tun'?'mode-choice active':'mode-choice'} disabled={connected||busy} onClick={()=>setMode('tun')}>TUN</button></div>
+      <div className="mode-status"><span className={mode==='direct'?'mode-direct':'mode-enabled'}>{mode==='direct'?'DIRECT · BYPASSED':mode==='system-proxy'?'SYSTEM PROXY · OPT-IN':'TUN · OPT-IN'}</span></div>
       <div className="hero-actions"><button className="primary" onClick={toggle} disabled={busy||core.status==='connecting'}><Power size={17}/>{busy?'Please wait…':core.pid!==null?'Disconnect':'Connect'}</button><button className="ghost" onClick={()=>setPage('profiles')}>Manage profiles <ArrowLeft size={15}/></button></div>
      </div><div className="hero-orb"><div className="orb-ring"/><Wifi size={42}/></div>
     </div>
