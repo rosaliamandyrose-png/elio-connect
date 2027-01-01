@@ -1,19 +1,25 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { ShieldCheck, Wifi, Power, Activity, Circle } from 'lucide-react';
+import { Activity, Circle, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft } from 'lucide-react';
+import { buildSingBoxConfig, directProfile, parseShareLink, type Profile } from './profiles';
 
 type CoreStatus = { status: 'disconnected' | 'connecting' | 'connected' | 'error'; pid: number | null; last_error: string | null };
-const TEST_CONFIG = JSON.stringify({
-  log: { level: 'info' },
-  inbounds: [{ type: 'mixed', tag: 'local-mixed', listen: '127.0.0.1', listen_port: 2080 }],
-  outbounds: [{ type: 'direct', tag: 'direct' }],
-  route: { final: 'direct' }
-}, null, 2);
 
 export default function App() {
   const [core, setCore] = useState<CoreStatus>({ status: 'disconnected', pid: null, last_error: null });
+  const [profiles, setProfiles] = useState<Profile[]>([directProfile()]);
+  const [selectedId, setSelectedId] = useState('direct-test');
+  const [page, setPage] = useState<'dashboard' | 'profiles'>('dashboard');
+  const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('Ready to start the local sing-box test process.');
+  const [message, setMessage] = useState('Ready. Select a profile and connect.');
+  const selected = useMemo(() => profiles.find(p => p.id === selectedId) || profiles[0] || directProfile(), [profiles, selectedId]);
+
+  const persist = useCallback(async (next: Profile[]) => {
+    setProfiles(next);
+    try { await invoke('save_profiles', { profilesJson: JSON.stringify(next.filter(p => !p.isDirect)) }); }
+    catch (e) { setMessage('Could not save profiles: ' + String(e)); }
+  }, []);
 
   const refresh = useCallback(async () => {
     try { setCore(await invoke<CoreStatus>('get_core_status')); }
@@ -21,46 +27,101 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void refresh();
+    void (async () => {
+      try {
+        const saved = await invoke<string>('load_profiles');
+        const parsed = JSON.parse(saved) as Profile[];
+        setProfiles([directProfile(), ...parsed]);
+        if (parsed.length) setSelectedId(parsed[0].id);
+      } catch (e) { setMessage('Could not load saved profiles: ' + String(e)); }
+      await refresh();
+    })();
     const timer = window.setInterval(() => { void refresh(); }, 1500);
     return () => window.clearInterval(timer);
   }, [refresh]);
 
+  const importLink = async () => {
+    try {
+      const profile = parseShareLink(link);
+      if (profiles.some(p => !p.isDirect && p.server === profile.server && p.port === profile.port && p.protocol === profile.protocol)) {
+        throw new Error('This server profile is already saved.');
+      }
+      const next = [...profiles.filter(p => !p.isDirect), profile];
+      await persist([directProfile(), ...next]);
+      setSelectedId(profile.id);
+      setLink('');
+      setMessage('Imported ' + profile.name + '.');
+    } catch (e) { setMessage(String(e)); }
+  };
+
+  const removeProfile = async (id: string) => {
+    if (id === 'direct-test') return;
+    const next = profiles.filter(p => p.id !== id);
+    await persist(next);
+    if (selectedId === id) setSelectedId('direct-test');
+    setMessage('Profile deleted.');
+  };
+
   const toggle = async () => {
-    setBusy(true);
-    setMessage('');
+    setBusy(true); setMessage('');
     try {
       const result = core.pid !== null
         ? await invoke<string>('stop_core')
-        : await invoke<string>('start_core', { configJson: TEST_CONFIG });
+        : await invoke<string>('start_core', { configJson: buildSingBoxConfig(selected) });
       setMessage(result);
       await refresh();
-    } catch (error) {
-      setMessage(String(error));
-      await refresh();
-    } finally { setBusy(false); }
+    } catch (e) { setMessage(String(e)); await refresh(); }
+    finally { setBusy(false); }
   };
 
   const connected = core.status === 'connected';
-  const label = core.status[0].toUpperCase() + core.status.slice(1);
+  const statusLabel = core.status[0].toUpperCase() + core.status.slice(1);
 
   return <main>
-    <aside><h2>ELIO <small>CONNECT</small></h2><button className="active">Milestone 1</button><p>Eliontode Systems</p></aside>
+    <aside>
+      <h2>ELIO <small>CONNECT</small></h2>
+      <button className={page === 'dashboard' ? 'active' : ''} onClick={() => setPage('dashboard')}><Activity size={16}/> Dashboard</button>
+      <button className={page === 'profiles' ? 'active' : ''} onClick={() => setPage('profiles')}><Server size={16}/> Profiles / Servers</button>
+      <p>Eliontode Systems</p>
+    </aside>
     <section>
-      <header><small>ELIONTODE SYSTEMS</small><h1>Core process</h1><p>Start and stop the bundled sing-box engine.</p></header>
-      <article>
-        <div><small>ENGINE STATUS</small><h2>{connected ? 'sing-box is running' : core.status === 'connecting' ? 'Starting sing-box…' : core.status === 'error' ? 'Engine error' : 'Engine is stopped'}</h2>
-          <p>A local mixed proxy listener is configured on 127.0.0.1:2080 with a direct outbound.</p>
-          <button onClick={toggle} disabled={busy || core.status === 'connecting'}><Power size={17}/> {busy ? 'Please wait…' : core.pid !== null ? 'Disconnect' : 'Connect'}</button>
-        </div><div className="orb"><Wifi size={48}/></div>
-      </article>
-      <div className="cards">
-        <div><Activity/><span>Process</span><strong>{label}</strong></div>
-        <div><Circle/><span>Process ID</span><strong>{core.pid ?? '—'}</strong></div>
-        <div><ShieldCheck/><span>Mode</span><strong>Direct test</strong></div>
-      </div>
-      <p className="note">{message || core.last_error || 'Status is polled automatically.'}</p>
-      <p className="note">Test scope: this starts a local sing-box process only. It does not connect to a remote proxy or create a system-wide VPN/TUN tunnel.</p>
+      {page === 'dashboard' ? <>
+        <header><small>ELIONTODE SYSTEMS</small><h1>Core process</h1><p>Manage your selected proxy connection with sing-box.</p></header>
+        <article>
+          <div><small>ENGINE STATUS</small><h2>{connected ? 'sing-box is running' : core.status === 'connecting' ? 'Starting sing-box…' : core.status === 'error' ? 'Engine error' : 'Engine is stopped'}</h2>
+            <p>Selected profile: <strong>{selected.name}</strong> · {selected.protocol} · {selected.server}:{selected.port || '—'}</p>
+            <button onClick={toggle} disabled={busy || core.status === 'connecting'}><Power size={17}/> {busy ? 'Please wait…' : core.pid !== null ? 'Disconnect' : 'Connect'}</button>
+            <button className="secondary" onClick={() => setPage('profiles')}>Manage profiles</button>
+          </div><div className="orb"><Wifi size={48}/></div>
+        </article>
+        <div className="cards">
+          <div><Activity/><span>Process</span><strong>{statusLabel}</strong></div>
+          <div><Circle/><span>Process ID</span><strong>{core.pid ?? '—'}</strong></div>
+          <div><ShieldCheck/><span>Active profile</span><strong>{connected ? selected.name : 'Not connected'}</strong></div>
+        </div>
+        <p className="note">{message || core.last_error || 'Status is polled automatically.'}</p>
+        <p className="note">Local mixed proxy listener: 127.0.0.1:2080. Configure your applications to use this local proxy. TUN mode is not included in this milestone.</p>
+      </> : <>
+        <header><small>ELIONTODE SYSTEMS</small><h1>Profiles / Servers</h1><p>Import and manage proxy share links on this device.</p></header>
+        <div className="import-panel">
+          <label htmlFor="share-link">Import link</label>
+          <textarea id="share-link" rows={3} value={link} onChange={e => setLink(e.target.value)} placeholder="Paste vless://, vmess://, trojan://, ss://, socks://, http:// or https:// link"/>
+          <button onClick={importLink} disabled={!link.trim()}><Plus size={16}/> Import profile</button>
+        </div>
+        <div className="profile-list">
+          {profiles.map(profile => <div className={'profile-row ' + (selectedId === profile.id ? 'selected' : '')} key={profile.id}>
+            <button className="profile-select" onClick={() => { setSelectedId(profile.id); setMessage('Selected ' + profile.name + '.'); }}>
+              <span className="protocol">{profile.protocol}</span>
+              <strong>{profile.name}</strong>
+              <small>{profile.server}{profile.port ? ':' + profile.port : ''}</small>
+            </button>
+            <span className="profile-active">{selectedId === profile.id ? 'Selected' : ''}</span>
+            {!profile.isDirect && <button className="icon-button" title="Delete profile" onClick={() => void removeProfile(profile.id)}><Trash2 size={16}/></button>}
+          </div>)}
+        </div>
+        <p className="note">{message}</p>
+        <button className="secondary" onClick={() => setPage('dashboard')}><ArrowLeft size={16}/> Back to dashboard</button>
+      </>}
     </section>
   </main>;
 }
