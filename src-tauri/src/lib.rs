@@ -56,20 +56,45 @@ fn map_error(text:&str)->(String,String) {
     else if s.contains("timeout") || s.contains("timed out") {("Upstream dial timed out".into(),"Check server availability or switch profile".into())}
     else {("Proxy request failed".into(),"Check server details or switch profile".into())}
 }
-fn probe_proxy()->Result<(),String>{
-    let mut stream=TcpStream::connect_timeout(&"127.0.0.1:2080".parse().unwrap(),Duration::from_secs(2)).map_err(|e|format!("Unreachable: {e}"))?;
-    stream.set_read_timeout(Some(Duration::from_secs(4))).map_err(|e|e.to_string())?;
-    stream.set_write_timeout(Some(Duration::from_secs(4))).map_err(|e|e.to_string())?;
-    stream.write_all(b"GET http://www.gstatic.com/generate_204 HTTP/1.1\r\nHost: www.gstatic.com\r\nConnection: close\r\n\r\n").map_err(|e|e.to_string())?;
-    let mut buf=[0u8;2048]; let n=stream.read(&mut buf).map_err(|e|e.to_string())?;
-    if n==0{return Err("EOF: upstream closed the connection".into())}
-    let response=String::from_utf8_lossy(&buf[..n]);
-    if response.starts_with("HTTP/") {
-        let status=response.split_whitespace().nth(1).unwrap_or("0");
-        if status=="204" || status=="200" {return Ok(())}
-        return Err(format!("HTTP {status}: {}",response.lines().next().unwrap_or("proxy request failed")));
+fn connect_probe_target() -> Result<TcpStream,String> {
+    let addr = "127.0.0.1:2080".parse().unwrap();
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
+        .map_err(|e| format!("listener unavailable: {e}"))?;
+    stream.set_read_timeout(Some(Duration::from_secs(5))).map_err(|e|e.to_string())?;
+    stream.set_write_timeout(Some(Duration::from_secs(5))).map_err(|e|e.to_string())?;
+    Ok(stream)
+}
+fn probe_http_connect() -> Result<(),String> {
+    let mut stream = connect_probe_target()?;
+    stream.write_all(b"CONNECT www.gstatic.com:443 HTTP/1.1\\r\\nHost: www.gstatic.com:443\\r\\nProxy-Connection: close\\r\\n\\r\\n").map_err(|e|e.to_string())?;
+    let mut response=Vec::new(); let mut byte=[0u8;1];
+    while response.len()<8192 {
+        let n=stream.read(&mut byte).map_err(|e|e.to_string())?;
+        if n==0 { break; }
+        response.push(byte[0]);
+        if response.ends_with(b"\\r\\n\\r\\n") { break; }
     }
-    Err("Proxy returned an invalid HTTP response".into())
+    let header=String::from_utf8_lossy(&response);
+    let status=header.lines().next().unwrap_or("");
+    if status.starts_with("HTTP/") && status.split_whitespace().nth(1)==Some("200") { Ok(()) }
+    else { Err(format!("HTTP CONNECT rejected: {}",status)) }
+}
+fn probe_socks5() -> Result<(),String> {
+    let mut stream=connect_probe_target()?;
+    stream.write_all(&[0x05,0x01,0x00]).map_err(|e|e.to_string())?;
+    let mut greeting=[0u8;2]; stream.read_exact(&mut greeting).map_err(|e|format!("SOCKS5 greeting failed: {e}"))?;
+    if greeting != [0x05,0x00] { return Err(format!("SOCKS5 auth negotiation rejected: {:02x?}",greeting)); }
+    let host=b"www.gstatic.com";
+    let mut request=vec![0x05,0x01,0x00,0x03,host.len() as u8]; request.extend_from_slice(host); request.extend_from_slice(&443u16.to_be_bytes());
+    stream.write_all(&request).map_err(|e|e.to_string())?;
+    let mut head=[0u8;4]; stream.read_exact(&mut head).map_err(|e|format!("SOCKS5 CONNECT failed: {e}"))?;
+    if head[0]!=0x05 || head[1]!=0x00 { return Err(format!("SOCKS5 CONNECT rejected (reply 0x{:02x})",head[1])); }
+    let tail_len=match head[3] {1=>6,3=>{let mut n=[0u8;1];stream.read_exact(&mut n).map_err(|e|e.to_string())?;n[0] as usize+2},4=>18,_=>return Err("SOCKS5 returned an invalid address type".into())};
+    let mut tail=vec![0u8;tail_len];stream.read_exact(&mut tail).map_err(|e|e.to_string())?;
+    Ok(())
+}
+fn probe_proxy()->(Result<(),String>,Result<(),String>) {
+    (probe_socks5(),probe_http_connect())
 }
 #[tauri::command] fn load_profiles()->Result<String,String>{
     let path=app_data_dir()?.join("profiles.json"); if !path.exists(){fs::write(&path,"[]").map_err(|e|e.to_string())?;}
@@ -118,18 +143,20 @@ fn probe_proxy()->Result<(),String>{
     let shared=Arc::clone(&state);let handle=app.clone();
     std::thread::spawn(move||{
         std::thread::sleep(Duration::from_millis(700));
-        let result=probe_proxy();
+        let (socks,http)=probe_proxy();
         if let Ok(mut i)=shared.0.lock(){
             if i.pid==Some(pid){
-                match result{Ok(())=>{i.status="connected".into();i.health="healthy".into();i.health_reason=Some("Proxy HTTP probe succeeded".into());i.next_action=None;},
-                Err(e)=>{let (reason,action)=map_error(&e);i.status="connected".into();i.health=if e.starts_with("Unreachable"){"unreachable"}else{"degraded"}.into();i.health_reason=Some(reason.clone());i.next_action=Some(action);i.last_error=Some(reason);}}
+                let socks_ok=socks.is_ok(); let http_ok=http.is_ok();
+                let summary=format!("SOCKS5: {}; HTTP CONNECT: {}",if socks_ok{"PASS"}else{"FAIL"},if http_ok{"PASS"}else{"FAIL"});
+                if socks_ok && http_ok { i.status="connected".into();i.health="healthy".into();i.health_reason=Some(summary);i.next_action=None;i.last_error=None; }
+                else { let details=format!("{}; {}",socks.as_ref().err().map(|e|format!("SOCKS5 {e}")).unwrap_or_default(),http.as_ref().err().map(|e|format!("HTTP CONNECT {e}")).unwrap_or_default()); let (reason,action)=map_error(&details);i.status="connected".into();i.health=if details.to_lowercase().contains("listener unavailable"){"unreachable"}else{"degraded"}.into();i.health_reason=Some(format!("{summary}. {details}"));i.next_action=Some(if !http_ok && socks_ok {"Enable/repair the mixed HTTP inbound on 127.0.0.1:2080"}else if !socks_ok && http_ok {"Check the mixed inbound SOCKS5 listener on 127.0.0.1:2080"}else{action});i.last_error=Some(reason); }
             }
         }
         let _=handle.emit("singbox-health-updated",());
     });
     Ok(format!("sing-box started (PID {pid}); checking upstream proxy health."))
 }
-#[tauri::command] fn reprobe_core(app:tauri::AppHandle,state:State<'_,Arc<CoreState>>)->Result<String,String>{    let pid={let mut i=state.0.lock().map_err(|e|e.to_string())?;if i.pid.is_none(){return Err("Start sing-box before probing.".into())}i.health="checking".into();i.health_reason=None;i.next_action=None;i.pid.unwrap()};    let shared=Arc::clone(&state);let handle=app.clone();    std::thread::spawn(move||{let result=probe_proxy();if let Ok(mut i)=shared.0.lock(){if i.pid==Some(pid){match result{Ok(())=>{i.health="healthy".into();i.health_reason=Some("Proxy HTTP probe succeeded".into());i.next_action=None;i.last_error=None;},Err(e)=>{let (reason,action)=map_error(&e);i.health=if e.starts_with("Unreachable"){"unreachable"}else{"degraded"}.into();i.health_reason=Some(reason.clone());i.next_action=Some(action);i.last_error=Some(reason);}}}}let _=handle.emit("singbox-health-updated",());});    Ok("Proxy health check started.".into())}#[tauri::command] fn stop_core(state:State<'_,Arc<CoreState>>)->Result<String,String>{
+#[tauri::command] fn reprobe_core(app:tauri::AppHandle,state:State<'_,Arc<CoreState>>)->Result<String,String>{    let pid={let mut i=state.0.lock().map_err(|e|e.to_string())?;if i.pid.is_none(){return Err("Start sing-box before probing.".into())}i.health="checking".into();i.health_reason=None;i.next_action=None;i.pid.unwrap()};    let shared=Arc::clone(&state);let handle=app.clone();    std::thread::spawn(move||{let (socks,http)=probe_proxy();if let Ok(mut i)=shared.0.lock(){if i.pid==Some(pid){let socks_ok=socks.is_ok();let http_ok=http.is_ok();let summary=format!("SOCKS5: {}; HTTP CONNECT: {}",if socks_ok{"PASS"}else{"FAIL"},if http_ok{"PASS"}else{"FAIL"});if socks_ok&&http_ok{i.health="healthy".into();i.health_reason=Some(summary);i.next_action=None;i.last_error=None;}else{let details=format!("{}; {}",socks.as_ref().err().map(|e|format!("SOCKS5 {e}")).unwrap_or_default(),http.as_ref().err().map(|e|format!("HTTP CONNECT {e}")).unwrap_or_default());let(reason,action)=map_error(&details);i.health=if details.to_lowercase().contains("listener unavailable"){"unreachable"}else{"degraded"}.into();i.health_reason=Some(format!("{summary}. {details}"));i.next_action=Some(if !http_ok&&socks_ok{"Enable/repair the mixed HTTP inbound on 127.0.0.1:2080"}else if !socks_ok&&http_ok{"Check the mixed inbound SOCKS5 listener on 127.0.0.1:2080"}else{action});i.last_error=Some(reason);}}}}let _=handle.emit("singbox-health-updated",());});    Ok("Proxy health check started.".into())}#[tauri::command] fn stop_core(state:State<'_,Arc<CoreState>>)->Result<String,String>{
     let mut i=state.0.lock().map_err(|e|e.to_string())?;if let Some(child)=i.child.take(){child.kill().map_err(|e|e.to_string())?;}
     i.pid=None;i.status="disconnected".into();i.health="unknown".into();i.health_reason=None;i.next_action=None;i.last_error=None;Ok("sing-box stopped.".into())
 }
