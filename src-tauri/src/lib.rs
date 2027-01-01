@@ -66,13 +66,13 @@ fn connect_probe_target() -> Result<TcpStream,String> {
 }
 fn probe_http_connect() -> Result<(),String> {
     let mut stream = connect_probe_target()?;
-    stream.write_all(b"CONNECT www.gstatic.com:443 HTTP/1.1\r\\nHost: www.gstatic.com:443\r\\nProxy-Connection: close\r\\n\r\\n").map_err(|e|e.to_string())?;
+    stream.write_all(b"CONNECT www.gstatic.com:443 HTTP/1.1\r\nHost: www.gstatic.com:443\r\nProxy-Connection: close\r\n\r\n").map_err(|e|e.to_string())?;
     let mut response=Vec::new(); let mut byte=[0u8;1];
     while response.len()<8192 {
         let n=stream.read(&mut byte).map_err(|e|e.to_string())?;
         if n==0 { break; }
         response.push(byte[0]);
-        if response.ends_with(b"\r\\n\r\\n") { break; }
+        if response.ends_with(b"\r\n\r\n") { break; }
     }
     let header=String::from_utf8_lossy(&response);
     let status=header.lines().next().unwrap_or("");
@@ -149,7 +149,7 @@ fn probe_proxy()->(Result<(),String>,Result<(),String>) {
                 let socks_ok=socks.is_ok(); let http_ok=http.is_ok();
                 let summary=format!("SOCKS5: {}; HTTP CONNECT: {}",if socks_ok{"PASS"}else{"FAIL"},if http_ok{"PASS"}else{"FAIL"});
                 if socks_ok && http_ok { i.status="connected".into();i.health="healthy".into();i.health_reason=Some(summary);i.next_action=None;i.last_error=None; }
-                else { let details=format!("{}; {}",socks.as_ref().err().map(|e|format!("SOCKS5 {e}")).unwrap_or_default(),http.as_ref().err().map(|e|format!("HTTP CONNECT {e}")).unwrap_or_default()); let (reason,action)=map_error(&details);i.status="connected".into();i.health=if details.to_lowercase().contains("listener unavailable"){"unreachable"}else{"degraded"}.into();i.health_reason=Some(format!("{summary}. {details}"));i.next_action=Some(if !http_ok && socks_ok {"Enable/repair the mixed HTTP inbound on 127.0.0.1:2080"}else if !socks_ok && http_ok {"Check the mixed inbound SOCKS5 listener on 127.0.0.1:2080"}else{action});i.last_error=Some(reason); }
+                else { let details=format!("{}; {}",socks.as_ref().err().map(|e|format!("SOCKS5 {e}")).unwrap_or_default(),http.as_ref().err().map(|e|format!("HTTP CONNECT {e}")).unwrap_or_default()); let (reason,action)=map_error(&details);i.status="connected".into();i.health=if details.to_lowercase().contains("listener unavailable"){"unreachable"}else{"degraded"}.into();i.health_reason=Some(format!("{summary}. {details}"));i.next_action=Some(if !http_ok && socks_ok {"Enable/repair the mixed HTTP inbound on 127.0.0.1:2080".to_string()}else if !socks_ok && http_ok {"Check the mixed inbound SOCKS5 listener on 127.0.0.1:2080".to_string()}else{action});i.last_error=Some(reason); }
             }
         }
         let _=handle.emit("singbox-health-updated",());
@@ -204,8 +204,8 @@ fn reprobe_core(app: tauri::AppHandle, state: State<'_, Arc<CoreState>>) -> Resu
                     } else if !socks_ok && http_ok {
                         "Check the mixed inbound SOCKS5 listener on 127.0.0.1:2080".to_string()
                     } else {
-                        &action
-                    }.to_string());
+                        action
+                    });
                     inner.last_error = Some(reason);
                 }
             }
