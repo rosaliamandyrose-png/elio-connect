@@ -54,6 +54,13 @@ jobs:
           $stream.Dispose()
           $icon.Dispose()
           $bitmap.Dispose()
+      - name: Set unique updater release version for this build
+        shell: pwsh
+        run: |
+          $configPath = "src-tauri/tauri.conf.json"
+          $config = Get-Content $configPath -Raw | ConvertFrom-Json
+          $config.version = "0.1.${{ github.run_number }}"
+          $config | ConvertTo-Json -Depth 30 | Set-Content $configPath -Encoding utf8
       - name: Install frontend dependencies
         run: npm install
       - name: Build and publish signed Windows installers and updater manifest
