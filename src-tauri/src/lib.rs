@@ -58,7 +58,7 @@ fn map_error(text:&str)->(String,String) {
 }
 fn connect_probe_target() -> Result<TcpStream,String> {
     let addr = "127.0.0.1:2080".parse().unwrap();
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
+    let stream = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
         .map_err(|e| format!("listener unavailable: {e}"))?;
     stream.set_read_timeout(Some(Duration::from_secs(5))).map_err(|e|e.to_string())?;
     stream.set_write_timeout(Some(Duration::from_secs(5))).map_err(|e|e.to_string())?;
@@ -66,13 +66,13 @@ fn connect_probe_target() -> Result<TcpStream,String> {
 }
 fn probe_http_connect() -> Result<(),String> {
     let mut stream = connect_probe_target()?;
-    stream.write_all(b"CONNECT www.gstatic.com:443 HTTP/1.1\\r\\nHost: www.gstatic.com:443\\r\\nProxy-Connection: close\\r\\n\\r\\n").map_err(|e|e.to_string())?;
+    stream.write_all(b"CONNECT www.gstatic.com:443 HTTP/1.1\r\\nHost: www.gstatic.com:443\r\\nProxy-Connection: close\r\\n\r\\n").map_err(|e|e.to_string())?;
     let mut response=Vec::new(); let mut byte=[0u8;1];
     while response.len()<8192 {
         let n=stream.read(&mut byte).map_err(|e|e.to_string())?;
         if n==0 { break; }
         response.push(byte[0]);
-        if response.ends_with(b"\\r\\n\\r\\n") { break; }
+        if response.ends_with(b"\r\\n\r\\n") { break; }
     }
     let header=String::from_utf8_lossy(&response);
     let status=header.lines().next().unwrap_or("");
@@ -200,9 +200,9 @@ fn reprobe_core(app: tauri::AppHandle, state: State<'_, Arc<CoreState>>) -> Resu
                     }.into();
                     inner.health_reason = Some(format!("{summary}. {details}"));
                     inner.next_action = Some(if !http_ok && socks_ok {
-                        "Enable/repair the mixed HTTP inbound on 127.0.0.1:2080"
+                        "Enable/repair the mixed HTTP inbound on 127.0.0.1:2080".to_string()
                     } else if !socks_ok && http_ok {
-                        "Check the mixed inbound SOCKS5 listener on 127.0.0.1:2080"
+                        "Check the mixed inbound SOCKS5 listener on 127.0.0.1:2080".to_string()
                     } else {
                         &action
                     }.to_string());
