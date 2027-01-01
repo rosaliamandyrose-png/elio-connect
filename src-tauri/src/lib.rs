@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::{fs::{self, OpenOptions}, io::{Read, Write}, net::{TcpStream, ToSocketAddrs}, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
+use std::{fs::{self, OpenOptions}, io::{Read, Write}, net::TcpStream, path::PathBuf, sync::{Arc, Mutex}, time::Duration};
 use tauri::{Emitter, Manager, RunEvent, State};
 use tauri_plugin_shell::{process::{CommandChild, CommandEvent}, ShellExt};
 use std::process::Command;
@@ -122,14 +122,6 @@ fn probe_socks5() -> Result<(),String> {
 }
 fn probe_proxy()->(Result<(),String>,Result<(),String>) {
     (probe_socks5(),probe_http_connect())
-}
-#[tauri::command]
-fn probe_server(server: String, port: u16) -> Result<u128, String> {
-    if server.trim().is_empty() || port == 0 { return Err("Invalid server endpoint.".into()); }
-    let started = std::time::Instant::now();
-    TcpStream::connect_timeout(&(server.as_str(), port).to_socket_addrs().map_err(|e| e.to_string())?.next().ok_or("Could not resolve server address.")?, Duration::from_secs(4))
-        .map_err(|e| e.to_string())?;
-    Ok(started.elapsed().as_millis())
 }
 #[tauri::command] fn load_profiles()->Result<String,String>{
     let path=app_data_dir()?.join("profiles.json"); if !path.exists(){fs::write(&path,"[]").map_err(|e|e.to_string())?;}
@@ -263,7 +255,7 @@ fn reprobe_core(app: tauri::AppHandle, state: State<'_, Arc<CoreState>>) -> Resu
 }
 pub fn run(){
     let app=tauri::Builder::default().plugin(tauri_plugin_shell::init()).plugin(tauri_plugin_updater::Builder::new().build()).plugin(tauri_plugin_process::init())
-    .manage(Arc::new(CoreState::default())).invoke_handler(tauri::generate_handler![start_core,stop_core,get_core_status,load_profiles,save_profiles,get_logs,clear_logs,reprobe_core,probe_server])
+    .manage(Arc::new(CoreState::default())).invoke_handler(tauri::generate_handler![start_core,stop_core,get_core_status,load_profiles,save_profiles,get_logs,clear_logs,reprobe_core])
     .build(tauri::generate_context!()).expect("ELIO Connect failed to build");
     app.run(|handle,event|{if let RunEvent::Exit=event{if let Some(state)=handle.try_state::<Arc<CoreState>>(){if let Ok(mut i)=state.0.lock(){if let Some(child)=i.child.take(){let _=child.kill();}let _=restore_system_proxy();i.pid=None;i.status="disconnected".into();}}}});
 }
