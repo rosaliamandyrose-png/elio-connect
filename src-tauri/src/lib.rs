@@ -61,7 +61,7 @@ fn start_core(app: tauri::AppHandle, state: State<'_, Arc<CoreState>>, config_js
     let command = app.shell().sidecar("sing-box")
         .map_err(|e| format!("Could not locate bundled sing-box sidecar: {e}"))?
         .args(["run", "-c", config_arg.as_str()]);
-    let (mut child, events) = command.spawn().map_err(|e| {
+    let (events, child) = command.spawn().map_err(|e| {
         let message = format!("Failed to start sing-box: {e}");
         if let Ok(mut inner) = state.0.lock() { inner.status = "error".into(); inner.last_error = Some(message.clone()); }
         message
@@ -113,7 +113,7 @@ fn start_core(app: tauri::AppHandle, state: State<'_, Arc<CoreState>>, config_js
 #[tauri::command]
 fn stop_core(state: State<'_, Arc<CoreState>>) -> Result<String, String> {
     let mut inner = state.0.lock().map_err(|e| e.to_string())?;
-    if let Some(mut child) = inner.child.take() {
+    if let Some(child) = inner.child.take() {
         child.kill().map_err(|e| {
             let message = format!("Could not stop sing-box: {e}");
             inner.status = "error".into();
