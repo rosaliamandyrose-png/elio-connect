@@ -4,6 +4,8 @@ import { listen } from '@tauri-apps/api/event';
 import { Activity, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft, RefreshCw, DownloadCloud, ScrollText, Radar, Copy, Trash, Route, Settings2, Terminal, Gauge, Cpu } from 'lucide-react';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
+const UPDATER_ENDPOINT='https://github.com/rosaliamandyrose-png/elio-connect/releases/latest/download/latest.json';
+const updaterFailure=(label:string,error:unknown,url:string)=>{const raw=String(error);const status=raw.match(/\\b(?:HTTP\\s*)?([45]\\d{2})\\b/i)?.[1];return label+(status?' · HTTP '+status:' · HTTP status unavailable')+' · '+url+' · '+raw;};
 import { buildSingBoxConfig, directProfile, parseShareLink, type Profile } from './profiles';
 
 type CoreStatus = { status: 'disconnected' | 'connecting' | 'connected' | 'error'; pid: number | null; last_error: string | null; health: string; health_reason: string | null; next_action: string | null };
@@ -34,15 +36,15 @@ export default function App() {
  const removeProfile=async(id:string)=>{if(id==='direct-test')return;await persist(profiles.filter(p=>p.id!==id));if(selectedId===id)setSelectedId('direct-test')};
  const toggle=async()=>{setBusy(true);try{const r=core.pid!==null?await invoke<string>('stop_core'):await invoke<string>('start_core',{configJson:buildSingBoxConfig(selected,mode),mode});setMessage(r);await refresh()}catch(e){setMessage(String(e));await refresh()}finally{setBusy(false)}};
  const reprobe=async()=>{try{setMessage(await invoke<string>('reprobe_core'));await refresh()}catch(e){setMessage(String(e))}};
- const checkForUpdates=async()=>{setCheckingUpdate(true);setAvailableUpdate(null);setUpdateStatus('Checking…');try{const u=await check();if(u){setAvailableUpdate(u);setUpdateStatus('Update available: v'+u.version)}else setUpdateStatus('Up to date')}catch(e){setUpdateStatus('Update check failed: '+String(e))}finally{setCheckingUpdate(false)}};
- const downloadAndRestart=async()=>{if(!availableUpdate)return;setInstallingUpdate(true);setUpdateStatus('Downloading…');try{await availableUpdate.downloadAndInstall(e=>{if(e.event==='Progress')setUpdateStatus('Downloading… '+Math.round((e.data.chunkLength||0)/1024)+' KB received');if(e.event==='Finished')setUpdateStatus('Installing and restarting…')});await relaunch()}catch(e){setUpdateStatus('Update failed: '+String(e));setInstallingUpdate(false)}};
+ const checkForUpdates=async()=>{setCheckingUpdate(true);setAvailableUpdate(null);setUpdateStatus('Checking…');try{const u=await check();if(u){setAvailableUpdate(u);setUpdateStatus('Update available: v'+u.version)}else setUpdateStatus('Up to date')}catch(e){setUpdateStatus(updaterFailure('Update check failed',e,UPDATER_ENDPOINT))}finally{setCheckingUpdate(false)}};
+ const downloadAndRestart=async()=>{if(!availableUpdate)return;setInstallingUpdate(true);setUpdateStatus('Downloading…');try{await availableUpdate.downloadAndInstall(e=>{if(e.event==='Progress')setUpdateStatus('Downloading… '+Math.round((e.data.chunkLength||0)/1024)+' KB received');if(e.event==='Finished')setUpdateStatus('Installing and restarting…')});await relaunch()}catch(e){setUpdateStatus(updaterFailure('Update install failed',e,availableUpdate.downloadUrl));setInstallingUpdate(false)}};
  const connected=core.pid!==null&&core.status!=='error';const statusLabel=core.status[0].toUpperCase()+core.status.slice(1);
  const healthLabel=core.health==='healthy'?'Healthy':core.health==='degraded'?(core.health_reason?.includes('502')?'Degraded · 502':core.health_reason?.includes('TLS')?'Handshake failed':'Degraded'):core.health==='unreachable'?'Unreachable':core.health==='checking'?'Checking…':'Not checked';
  const errorCount=logs.split('\n').filter(x=>/\b(error|failed|timeout|502|handshake|eof)\b/i.test(x)).length;
  return <main className="cockpit">
   <div className="aurora aurora-one"/><div className="aurora aurora-two"/><div className="aurora aurora-three"/>
   <aside className="glass sidebar">
-   <div className="brand-mark"><span>✦</span><div><b>ELIO Connect</b><small>v0.1.79 · DESKTOP</small></div></div>
+   <div className="brand-mark"><span>✦</span><div><b>ELIO Connect</b><small>v0.1.101 · DESKTOP</small></div></div>
    <div className="nav-label">WORKSPACE</div>
    <button className={page==='dashboard'?'nav active':'nav'} onClick={()=>setPage('dashboard')}><Activity size={17}/>Dashboard</button>
    <button className={page==='profiles'?'nav active':'nav'} onClick={()=>setPage('profiles')}><Server size={17}/>Profiles / Servers</button>
