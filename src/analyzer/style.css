@@ -374,3 +374,11 @@ html[data-theme="dark"] .view-kpi,html[data-theme="dark"] .risk-card,html[data-t
 html[data-theme="dark"] .view-kpi small{color:#aaa4b5}
 html[data-theme="dark"] .view-kpi strong{color:#f1edf8}
 html[data-theme="dark"] .pagination{color:#d2c7e4}
+
+/* Long-running scan controls */
+#stopWorkBtn[hidden]{display:none!important}
+#stopWorkBtn{border-color:rgba(239,108,108,.35);background:rgba(113,36,48,.2);color:#ffc4c4}
+#stopWorkBtn:hover{border-color:#e87979;background:rgba(150,45,58,.28)}
+#progressWrap{contain:layout paint}
+#resultsBody tr{content-visibility:auto}
+@media(max-width:760px){#stopWorkBtn{flex:0 0 auto}}
