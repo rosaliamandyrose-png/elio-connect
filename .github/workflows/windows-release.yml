@@ -60,6 +60,10 @@ jobs:
           $configPath = "src-tauri/tauri.conf.json"
           $config = Get-Content $configPath -Raw | ConvertFrom-Json
           $config.version = "0.1.${{ github.run_number }}"
+          $appPath = "src/App.tsx"
+          $app = Get-Content $appPath -Raw
+          $app = $app -replace "v0\.1\.\d+ · DESKTOP", "v0.1.${{ github.run_number }} · DESKTOP"
+          Set-Content $appPath $app -Encoding utf8
           $config | ConvertTo-Json -Depth 30 | Set-Content $configPath -Encoding utf8
       - name: Install frontend dependencies
         run: npm install
