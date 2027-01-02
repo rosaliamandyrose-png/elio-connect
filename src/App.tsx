@@ -5,7 +5,7 @@ import { Activity, Power, ShieldCheck, Wifi, Server, Plus, Trash2, ArrowLeft, Re
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
 const UPDATER_ENDPOINT='https://github.com/rosaliamandyrose-png/elio-connect/releases/latest/download/latest.json';
-const updaterFailure=(label:string,error:unknown,url:string)=>{const raw=String(error);const status=raw.match(/\\b(?:HTTP\\s*)?([45]\\d{2})\\b/i)?.[1];return label+(status?' · HTTP '+status:' · HTTP status unavailable')+' · '+url+' · '+raw;};
+const updaterFailure=(label:string,error:unknown,url:string)=>{const raw=String(error);const status=raw.match(/\b(?:HTTP\s*)?([45]\d{2})\b/i)?.[1];return label+(status?' · HTTP '+status:' · HTTP status unavailable')+' · '+url+' · '+raw;};
 import { buildSingBoxConfig, directProfile, parseShareLink, type Profile } from './profiles';
 
 type CoreStatus = { status: 'disconnected' | 'connecting' | 'connected' | 'error'; pid: number | null; last_error: string | null; health: string; health_reason: string | null; next_action: string | null };
